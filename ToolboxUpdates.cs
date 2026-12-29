@@ -21,6 +21,7 @@ partial class Toolbox {
  long availableAssetId;
  string availableDigest;
  bool checkingRelease;
+ const string UpToDateMessage = "Toolbox is up to date.";
  string releaseStatus = "Check GitHub for a newer version.";
 
  static System.Version ParseReleaseVersion(string tag) {
@@ -161,7 +162,7 @@ partial class Toolbox {
    availableChangelog=release==null?null:release.Notes;
    availableAssetId=release==null?0:release.AssetId;
    availableDigest=release==null?null:release.Digest;
-   releaseStatus=availableRelease==null?"Toolbox is up to date.":"Version "+availableRelease+" is available on GitHub.";
+   releaseStatus=availableRelease==null?UpToDateMessage:"Version "+availableRelease+" is available on GitHub.";
   }catch(OperationCanceledException){
    return;
   }catch(InvalidOperationException error){
@@ -175,8 +176,44 @@ partial class Toolbox {
 
  void ReportToolboxRelease(){
    Status(releaseStatus);
-   if(availableRelease==null) Info(releaseStatus);
+   if(availableRelease==null) ShowReleaseStatus();
    else ShowUpdate();
+ }
+
+ void ShowReleaseStatus() {
+  bool current=releaseStatus==UpToDateMessage;
+  var panel=Stack();
+  panel.Margin=M(6,1,8,0);
+  string tone=current?Green:"#F5BA72";
+  var card=Stack();
+  var symbol=Box(IconText(current?0xE73E:0xE7BA,23,tone),current?"#14312E":"#322619",0,15,null);
+  symbol.Width=49;
+  symbol.Height=49;
+  symbol.HorizontalAlignment=HorizontalAlignment.Left;
+  Place(card,symbol);
+  Place(card,T(current?UpToDateMessage:"Update check unavailable",23,TextColor,true,true)).Margin=M(0,12,0,3);
+  var summary=Place(card,T(current?"No newer Toolbox release was found.":releaseStatus,13,Muted,false,true));
+  summary.Margin=M(0,3,0,0);
+  var hero=Place(panel,Box(card,PanelBg,16,12));
+  hero.Background=Blend(current?"#132B2A":"#2B211B",PanelBg,20);
+
+  var installed=Cols(-1,0);
+  Place(installed,T("Installed version",13,Muted));
+  var value=Box(T(Version,12,TextColor,true),"#26293E",7,6,null);
+  Place(installed,value,1);
+  Place(panel,Box(installed,PanelBg,10,9)).Margin=M(0,10,0,0);
+
+  var footer=Cols(-1,0,0);
+  if(!current){
+   var retry=Place(footer,Btn("Try again",()=>{},false),1);
+   retry.Margin=M(0,0,8,0);
+   retry.Click+=async(s,e)=>{Window.GetWindow(retry).Close();await CheckToolboxRelease(true);};
+  }
+  var done=Place(footer,Btn("Done",()=>{},true),2);
+  done.MinWidth=92;
+  done.IsDefault=true;
+  done.Click+=(s,e)=>Window.GetWindow(done).Close();
+  Dialog("Toolbox updates",panel,footer,470,320);
  }
 
  void OpenReleasePage() {
