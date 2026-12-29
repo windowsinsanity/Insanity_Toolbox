@@ -139,7 +139,14 @@ partial class Toolbox {
  }
 
  async Task CheckToolboxRelease(bool manual) {
-  if(test||checkingRelease) return;
+  if(test) return;
+  if(checkingRelease){
+   if(!manual) return;
+   Status("Checking GitHub for Toolbox updates…");
+   while(checkingRelease&&!lifetime.IsCancellationRequested) await Task.Delay(100);
+   if(!lifetime.IsCancellationRequested) ReportToolboxRelease();
+   return;
+  }
   checkingRelease=true;
   if(manual) Status("Checking GitHub for Toolbox updates…");
   try{
@@ -148,7 +155,7 @@ partial class Toolbox {
    availableChangelog=release==null?null:release.Notes;
    availableAssetId=release==null?0:release.AssetId;
    availableDigest=release==null?null:release.Digest;
-   releaseStatus=availableRelease==null?"No newer published release found.":"Version "+availableRelease+" is available on GitHub.";
+   releaseStatus=availableRelease==null?"Toolbox is up to date.":"Version "+availableRelease+" is available on GitHub.";
   }catch(OperationCanceledException){
    return;
   }catch(InvalidOperationException error){
@@ -157,11 +164,13 @@ partial class Toolbox {
    releaseStatus="Could not check GitHub. Check your connection and try again.";
   }finally{checkingRelease=false;}
   UpdateReleaseNotice();
-  if(manual){
+  if(manual) ReportToolboxRelease();
+ }
+
+ void ReportToolboxRelease(){
    Status(releaseStatus);
    if(availableRelease==null) Info(releaseStatus);
    else ShowUpdate();
-  }
  }
 
  void OpenReleasePage() {

@@ -1,9 +1,23 @@
 name: Build and release Toolbox
 
 on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and report the next version without publishing
+        type: boolean
+        default: false
+      release_notes:
+        description: Changelog text for this release
+        type: string
+        required: false
   push:
     tags:
       - 'v*'
+
+concurrency:
+  group: toolbox-release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -13,11 +27,31 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select version
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            if ($env:GITHUB_REF -ne 'refs/heads/main') { throw 'Run Toolbox releases from main.' }
+            git fetch --tags origin
+            if ($LASTEXITCODE -ne 0) { throw 'Could not fetch current tags.' }
+            $tag = ./Get-NextReleaseTag.ps1
+          } else {
+            $tag = $env:GITHUB_REF_NAME
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "Selected Toolbox release **$tag**" >> $env:GITHUB_STEP_SUMMARY
       - name: Build version from tag
         shell: pwsh
-        run: ./build.ps1 -Release $env:GITHUB_REF_NAME
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: ./build.ps1 -Release $env:RELEASE_TAG
       - name: Package Toolbox
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
           $files = @(
@@ -27,20 +61,30 @@ jobs:
           $paths = foreach ($file in $files) {
             (Get-Item -LiteralPath (Join-Path 'bin' $file)).FullName
           }
-          $archive = "Insanity-Toolbox-$env:GITHUB_REF_NAME.zip"
+          $archive = "Insanity-Toolbox-$env:RELEASE_TAG.zip"
           Compress-Archive -LiteralPath $paths -DestinationPath $archive -CompressionLevel Optimal
           $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $archive" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
       - name: Publish release
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dry_run }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
+          $tag = $env:RELEASE_TAG
           $archive = "Insanity-Toolbox-$tag.zip"
           $notes = "release-notes/$tag.md"
-          $releaseArgs = @('release','create',$tag,$archive,"$archive.sha256",'--verify-tag','--title',"Insanity Toolbox $tag")
-          if (Test-Path -LiteralPath $notes) { $releaseArgs += @('--notes-file',$notes) }
+          $releaseArgs = @('release','create',$tag,$archive,"$archive.sha256",'--title',"Insanity Toolbox $tag",'--latest')
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $releaseArgs += @('--target',$env:GITHUB_SHA) }
+          else { $releaseArgs += '--verify-tag' }
+          if (-not [string]::IsNullOrWhiteSpace($env:RELEASE_NOTES)) {
+            $notes = Join-Path $env:RUNNER_TEMP 'insanity-release-notes.md'
+            $env:RELEASE_NOTES | Set-Content -LiteralPath $notes -Encoding utf8
+            $releaseArgs += @('--notes-file',$notes)
+          }
+          elseif (Test-Path -LiteralPath $notes) { $releaseArgs += @('--notes-file',$notes) }
           else { $releaseArgs += '--generate-notes' }
           gh @releaseArgs
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }
