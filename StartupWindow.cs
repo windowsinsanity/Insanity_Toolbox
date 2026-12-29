@@ -54,17 +54,17 @@ partial class Toolbox {
    ShowInTaskbar=false,Topmost=true,FontFamily=new FontFamily("Segoe UI"),UseLayoutRounding=true
   };
   var layout=Cols(136,-1);
-  var logoPanel=Place(layout,Box(CreateStartupLogo(window),"#142623",0,0,null));
+  var logoPanel=Place(layout,Box(CreateStartupLogo(window),"#151727",0,0,null));
   logoPanel.CornerRadius=new CornerRadius(12,0,0,12);
-  logoPanel.BorderBrush=B("#29403E");
+  logoPanel.BorderBrush=B("#2E2D48");
   logoPanel.BorderThickness=M(0,0,1,0);
-  logoPanel.Background=new RadialGradientBrush(C("#214039"),C("#122421")){
+  logoPanel.Background=new RadialGradientBrush(C("#24203D"),C("#151727")){
    Center=new Point(.45,.46),GradientOrigin=new Point(.44,.42),RadiusX=.78,RadiusY=.74
   };
   var content=Place(layout,Stack(),1);
   content.Margin=M(24,0,24,0);
   Place(content,T("INSANITY TOOLBOX",22,TextColor,true));
-  Place(content,T("Launching Toolbox…",12.5,"#A9BCC0")).Margin=M(0,5,0,0);
+  Place(content,T("Launching Toolbox…",12.5,Muted)).Margin=M(0,5,0,0);
   progress=Place(content,new ProgressBar {
    Height=6,Minimum=0,Maximum=100,Value=0,Template=CreateGlowingProgressTemplate()
   });
@@ -72,17 +72,17 @@ partial class Toolbox {
   System.Windows.Automation.AutomationProperties.SetAutomationId(progress,"StartupProgress");
   System.Windows.Automation.AutomationProperties.SetName(progress,"Startup progress");
   var caption=Place(content,Cols(-1,0));
-  Place(caption,T(Version,12,"#A3DBCF",true));
-  var percent=Place(caption,T("0%",13,"#E3FDF4",true),1);
+  Place(caption,T(Version,12,Muted,true));
+  var percent=Place(caption,T("0%",13,TextColor,true),1);
   percent.SetBinding(TextBlock.TextProperty,new Binding("Value"){Source=progress,StringFormat="{0:0}%"});
-  window.Content=Box(layout,"#111B20",0,13,"#304642");
+  window.Content=Box(layout,"#101321",0,13,"#303347");
   return window;
  }
 
  static ControlTemplate CreateGlowingProgressTemplate() {
   var track=new FrameworkElementFactory(typeof(Grid),"PART_Track");
   var background=new FrameworkElementFactory(typeof(Border));
-  background.SetValue(Border.BackgroundProperty,B("#293D3E"));
+  background.SetValue(Border.BackgroundProperty,B("#272942"));
   background.SetValue(Border.CornerRadiusProperty,new CornerRadius(3));
   track.AppendChild(background);
 
