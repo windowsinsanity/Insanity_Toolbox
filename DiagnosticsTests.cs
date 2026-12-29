@@ -59,6 +59,7 @@ partial class Toolbox {
   await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
  }
  async Task TestDiagnostics(List<string> list){
+  await TestSpeedMotion(list);
   Expect(Domain("https://WWW.MICROSOFT.com/support?q=ignored")=="www.microsoft.com","Domain normalization");
   foreach(var rejected in new[]{"-bad.com","a..com","127.0.0.1","x.invalid;dir","-x.example","localhost","https://u:p@dns.example/"}){bool invalid=false;try{Domain(rejected);}catch{invalid=true;}Expect(invalid,"Invalid domain "+rejected);}
   for(int i=0;i<4;i++){Expect(ProviderName(dns4[i])==providers[i]&&ProviderName(dns6[i])==providers[i],"Provider names");foreach(var ip in dns4[i].Concat(dns6[i]))IPAddress.Parse(ip);}
@@ -93,12 +94,38 @@ partial class Toolbox {
   downSeconds=upSeconds=3;Go("Internet & DNS");
   TestButton("Start test");await WaitTest();var report=lastSpeed;
   Expect(report.phase=="Complete"&&report.latency>0&&report.down>0&&report.up>0&&report.transferred<=24000000&&speeds.Count==1,"Speed test: "+speedNote);
+  Expect(report.downloads.Count>0&&report.uploads.Count>0,"Recorded throughput for both phases");
   list.Add("Live speed test completed  "+report.location+"    "+Metric(report.latency)+" ms  /  "+Metric(report.jitter)+" ms  /  "+Metric(report.down)+" down  /  "+Metric(report.up)+" up  /  "+report.transferred+" bytes");
+  await Task.Delay(200);
+  var completedGauge=ChildrenOf(body).OfType<MeterArc>().Single();
+  Expect((double)completedGauge.GetValue(MeterArc.RateProperty)==report.down,"Final gauge matches the measured download result");
   Capture("Speed results");
   TestButton("Start test");await Task.Delay(90);TestButton("Stop");await WaitTest();
   Expect(lastSpeed.phase=="Stopped"&&speeds.Count==1,"Stop button");
   list.Add("Speed cancellation passed");
   File.WriteAllLines(Path.Combine(preview,"diagnostics.txt"),list);
+ }
+
+ async Task TestSpeedMotion(List<string> list){
+  Go("Internet & DNS");
+  var dial=ChildrenOf(body).OfType<MeterArc>().Single();
+  var plot=ChildrenOf(body).OfType<RatePlot>().Single();
+  var sample=new SpeedReport{phase="Download",down=30};
+  sample.downloads.Add(new SpeedTick{seconds=.2,value=30});
+  dial.Update(sample);plot.Update(sample);
+  var x=RatePlot.TimeX(.2,0,12,500);
+  sample.down=122;
+  sample.downloads.Add(new SpeedTick{seconds=.4,value=122});
+  dial.Update(sample);plot.Update(sample);
+  if(SystemParameters.ClientAreaAnimation){
+   await Task.Delay(65);
+   var displayed=(double)dial.GetValue(MeterArc.RateProperty);
+   Expect(displayed>30&&displayed<122,"Gauge eases instead of jumping ("+displayed+")");
+  }
+  await Task.Delay(220);
+  Expect((double)dial.GetValue(MeterArc.RateProperty)==122&&x==RatePlot.TimeX(sample.downloads[0].seconds,0,12,500),"Gauge ends at measured rate; plotted time is stable");
+  Go("Internet & DNS");
+  list.Add("PASS · speed gauge easing and fixed sample positions");
  }
 
 }

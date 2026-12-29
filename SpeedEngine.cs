@@ -34,7 +34,8 @@ partial class Toolbox {
   public string location="Cloudflare",phase="Ready";
   public double transferred;
   public DateTime time=DateTime.Now;
-  public List<double> downloads=new List<double>(),uploads=new List<double>();
+  public int downloadSeconds=6,uploadSeconds=6;
+  public List<SpeedTick> downloads=new List<SpeedTick>(),uploads=new List<SpeedTick>();
  }
  class SpeedTick{
   public bool upload;public double value,used,seconds;
@@ -120,7 +121,7 @@ partial class Toolbox {
    if(remaining<.55)size=(int)Math.Max(32768,size*remaining/.55);
   }
  }
- static async Task<double> MeasureRate(HttpClient client,bool upload,int seconds,long cap,Action<SpeedTick> show,CancellationToken token){
+ static async Task<SpeedTick> MeasureRate(HttpClient client,bool upload,int seconds,long cap,Action<SpeedTick> show,CancellationToken token){
   var meter=new TransferCounter();var time=Stopwatch.StartNew();
   using(var guard=CancellationTokenSource.CreateLinkedTokenSource(token)){
    guard.CancelAfter(TimeSpan.FromSeconds(seconds+8));
@@ -138,13 +139,15 @@ partial class Toolbox {
     await workers;time.Stop();
     long total=Interlocked.Read(ref meter.done);if(total<=0)throw new IOException("The server did not transfer any test data.");
     double rate=total*8/1000000.0/Math.Max(.001,time.Elapsed.TotalSeconds);
-    show(new SpeedTick{upload=upload,value=rate,used=total,seconds=time.Elapsed.TotalSeconds});return rate;
+    return new SpeedTick{upload=upload,value=rate,used=total,seconds=time.Elapsed.TotalSeconds};
    }catch{
     guard.Cancel();token.ThrowIfCancellationRequested();throw;
    }
   }
  }
  async Task MeasureSpeed(SpeedReport report,int downloadSec,int uploadSec,long cap,Action changed,CancellationToken token){
+  report.downloadSeconds=downloadSec;
+  report.uploadSeconds=uploadSec;
   using(var client=SpeedClient()){
    report.phase="Connecting";changed();
    await Task.Run(()=>LatencyProbe(client,report,token),token);
@@ -154,14 +157,14 @@ partial class Toolbox {
     var progress=new Progress<SpeedTick>(tick=>{
      if(report.phase!=(tick.upload?"Upload":"Download")||token.IsCancellationRequested)return;
      var chart=tick.upload?report.uploads:report.downloads;
-     chart.Add(tick.value);report.transferred=prior+tick.used;
+     chart.Add(tick);report.transferred=prior+tick.used;
      if(tick.upload)report.up=tick.value;else report.down=tick.value;changed();
     });
-    double bytes=0;
-    double final=await Task.Run(()=>MeasureRate(client,upload,upload?uploadSec:downloadSec,cap,t=>{bytes=t.used;((IProgress<SpeedTick>)progress).Report(t);},token),token);
-    report.transferred=prior+bytes;
-    if(upload)report.up=final;else report.down=final;
-    var rates=upload?report.uploads:report.downloads;if(rates.Count==0||rates.Last()!=final)rates.Add(final);
+    var final=await Task.Run(()=>MeasureRate(client,upload,upload?uploadSec:downloadSec,cap,((IProgress<SpeedTick>)progress).Report,token),token);
+    report.transferred=prior+final.used;
+    if(upload)report.up=final.value;else report.down=final.value;
+    var rates=upload?report.uploads:report.downloads;
+    if(rates.Count==0) rates.Add(final);
     token.ThrowIfCancellationRequested();
    }
    report.phase="Complete";report.time=DateTime.Now;changed();

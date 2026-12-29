@@ -12,6 +12,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Threading.Tasks;
@@ -29,8 +30,44 @@ using System.Windows.Automation;
 partial class Toolbox {
 
  static string Metric(double v){return v<0?"—":v.ToString(v>1000?"N0":"0.0");}
+ static double SpeedScale(double current,double value){
+  while(value>current) current*=2;
+  return current;
+ }
+ static void EaseSpeedValue(FrameworkElement element,DependencyProperty property,double target,bool animate){
+  double previous=(double)element.GetValue(property);
+  element.BeginAnimation(property,null);
+  element.SetValue(property,target);
+  if(animate&&SystemParameters.ClientAreaAnimation&&Math.Abs(previous-target)>.00001)
+   element.BeginAnimation(property,new DoubleAnimation(previous,target,TimeSpan.FromMilliseconds(165)){
+    EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop
+   });
+ }
  class MeterArc:FrameworkElement{
-  public string violet,cyan;public double rate=-1;public bool up;
+  public string violet,cyan;
+  static readonly DependencyProperty FillProperty=DependencyProperty.Register("Fill",typeof(double),typeof(MeterArc),new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
+  internal static readonly DependencyProperty RateProperty=DependencyProperty.Register("Rate",typeof(double),typeof(MeterArc),new FrameworkPropertyMetadata(-1d,FrameworkPropertyMetadataOptions.AffectsRender));
+  SpeedReport report;
+  string phase="";
+  double ceiling=100,requested=-1;
+  bool up,cacheUp;
+  DrawingGroup markings;
+  double cacheWidth,cacheHeight,cacheCeiling;
+  public void Update(SpeedReport next){
+   bool fresh=report!=next;
+   bool phaseChanged=phase!=next.phase;
+   report=next;phase=next.phase;up=phase=="Upload";
+   double value=up?Math.Max(0,next.up):next.down;
+   if(fresh)ceiling=100;
+   ceiling=SpeedScale(ceiling,value);
+   if(!fresh&&!phaseChanged&&value==requested)return;
+   requested=value;
+   bool animate=!fresh&&value>=0;
+   if(animate&&(double)GetValue(RateProperty)<0)SetValue(RateProperty,0d);
+   EaseSpeedValue(this,RateProperty,value,animate);
+   EaseSpeedValue(this,FillProperty,Math.Max(0,value/ceiling),animate);
+   InvalidateVisual();
+  }
   static Point OnCircle(double x,double y,double r,double t){return new Point(x-Math.Cos(t*Math.PI)*r,y-Math.Sin(t*Math.PI)*r);}
   static Geometry Arc(double x,double y,double r,double fraction){
    var line=new StreamGeometry();using(var c=line.Open()){
@@ -44,40 +81,98 @@ partial class Toolbox {
   }
   protected override void OnRender(DrawingContext dc){
    double x=ActualWidth/2,r=Math.Min(ActualHeight-35,x-12),y=r+16;if(r<=10)return;
-   double top=100;while(rate>top)top*=2;
-   var pen=new Pen(B("#30384C"),12){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
-   dc.DrawGeometry(null,pen,Arc(x,y,r,1));
-   for(int i=0;i<21;i++){
-    double f=i/20.0;dc.DrawLine(new Pen(B("#7783A0"),i%5==0?1.4:.7),OnCircle(x,y,r-11,f),OnCircle(x,y,r-(i%5==0?17:14),f));
-    if(i%5==0){var pt=OnCircle(x,y,r-29,f);Print(dc,(f*top).ToString("0"),pt.X,pt.Y,10.5,Muted);}
+   if(markings==null||cacheWidth!=ActualWidth||cacheHeight!=ActualHeight||cacheCeiling!=ceiling||cacheUp!=up){
+    cacheWidth=ActualWidth;cacheHeight=ActualHeight;cacheCeiling=ceiling;cacheUp=up;
+    markings=new DrawingGroup();
+    using(var layer=markings.Open()){
+     var pen=new Pen(B("#30384C"),12){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
+     layer.DrawGeometry(null,pen,Arc(x,y,r,1));
+     for(int i=0;i<21;i++){
+      double f=i/20.0;layer.DrawLine(new Pen(B("#7783A0"),i%5==0?1.4:.7),OnCircle(x,y,r-11,f),OnCircle(x,y,r-(i%5==0?17:14),f));
+      if(i%5==0){var pt=OnCircle(x,y,r-29,f);Print(layer,(f*ceiling).ToString("0"),pt.X,pt.Y,10.5,Muted);}
+     }
+     Print(layer,"Mbps",x,y+3,12,up?cyan:violet,true);
+    }
+    markings.Freeze();
    }
-   if(rate>0){
-    var path=Arc(x,y,r,Math.Max(.001,rate/top));
+   dc.DrawDrawing(markings);
+   double fraction=(double)GetValue(FillProperty);
+   if(fraction>0){
+    var path=Arc(x,y,r,Math.Min(1,fraction));
     var glow=B(up?cyan:violet);dc.PushOpacity(.13);dc.DrawGeometry(null,new Pen(glow,21){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},path);dc.Pop();
     dc.DrawGeometry(null,new Pen(Blend(up?cyan:violet,up?"#68F0E7":"#BFADFF"),12){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},path);
    }
+   double rate=(double)GetValue(RateProperty);
    Print(dc,Metric(rate),x,y-26,rate>=1000?28:35,TextColor,true);
-   Print(dc,"Mbps",x,y+3,12,up?cyan:violet,true);
   }
  }
  class RatePlot:FrameworkElement{
-  public string a,b;public SpeedReport report;
-  protected override void OnRender(DrawingContext dc){
-   double w=ActualWidth,h=ActualHeight;if(w<50)return;
-   double max=report.downloads.Concat(report.uploads).DefaultIfEmpty(0).Max();
-   var total=report.downloads.Count+report.uploads.Count;
-   for(int i=0;i<4;i++)dc.DrawLine(new Pen(B("#22293E"),1),new Point(1,5+i*(h-9)/3),new Point(w-2,5+i*(h-9)/3));
-   if(total==0||max<=0)return;
-   int idx=0;
-   foreach(var samples in new[]{report.downloads,report.uploads}){
-    string hue=idx==0?a:b;var pen=new Pen(B(hue),2){LineJoin=PenLineJoin.Round};
-    Point? prior=null;
-    foreach(double v in samples){
-     var pt=new Point(4+idx++*(w-10)/Math.Max(1,total-1),h-5-v/max*(h-13));
-     if(prior.HasValue)dc.DrawLine(pen,prior.Value,pt);prior=pt;
+  public string a,b;
+  static readonly DependencyProperty ScaleProperty=DependencyProperty.Register("Scale",typeof(double),typeof(RatePlot),new FrameworkPropertyMetadata(100d,FrameworkPropertyMetadataOptions.AffectsRender));
+  static readonly DependencyProperty DownloadTimeProperty=DependencyProperty.Register("DownloadTime",typeof(double),typeof(RatePlot),new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
+  static readonly DependencyProperty UploadTimeProperty=DependencyProperty.Register("UploadTime",typeof(double),typeof(RatePlot),new FrameworkPropertyMetadata(0d,FrameworkPropertyMetadataOptions.AffectsRender));
+  SpeedReport report;
+  double ceiling=100,downloadTime,uploadTime;
+
+  public void Update(SpeedReport next){
+   bool fresh=report!=next;
+   report=next;
+   if(fresh){ceiling=100;downloadTime=0;uploadTime=0;}
+   double peak=next.downloads.Concat(next.uploads).Select(t=>t.value).DefaultIfEmpty(0).Max();
+   double scale=SpeedScale(ceiling,peak);
+   if(fresh||scale!=ceiling)EaseSpeedValue(this,ScaleProperty,scale,!fresh);
+   ceiling=scale;
+   UpdateTime(DownloadTimeProperty,next.downloads,next.downloadSeconds,ref downloadTime,fresh);
+   UpdateTime(UploadTimeProperty,next.uploads,next.uploadSeconds,ref uploadTime,fresh);
+   InvalidateVisual();
+  }
+  void UpdateTime(DependencyProperty property,List<SpeedTick> series,int duration,ref double previous,bool fresh){
+   double time=series.Count==0?0:Math.Min(duration,series.Last().seconds);
+   if(fresh||time!=previous)EaseSpeedValue(this,property,time,!fresh);
+   previous=time;
+  }
+  internal static double TimeX(double seconds,double offset,double total,double width){
+   return 4+(width-8)*(offset+seconds)/total;
+  }
+  static void DrawSeries(DrawingContext dc,List<SpeedTick> series,double shown,double offset,double duration,double total,double width,double height,double scale,string color){
+   if(series.Count==0||shown<=0)return;
+   Func<double,double,Point> point=(seconds,value)=>new Point(TimeX(seconds,offset,total,width),height-5-value/scale*(height-12));
+   var path=new StreamGeometry();
+   Point? last=null;
+   SpeedTick previous=null;
+   using(var draw=path.Open()){
+    foreach(var tick in series){
+     double seconds=Math.Min(duration,tick.seconds);
+     if(seconds>shown){
+      if(previous!=null){
+       double start=Math.Min(duration,previous.seconds);
+       double part=(shown-start)/(seconds-start);
+       last=point(shown,previous.value+(tick.value-previous.value)*part);
+       draw.LineTo(last.Value,true,false);
+      }
+      break;
+     }
+     var pos=point(seconds,tick.value);
+     if(last==null)draw.BeginFigure(pos,false,false);else draw.LineTo(pos,true,false);
+     last=pos;previous=tick;
     }
-    if(prior.HasValue)dc.DrawEllipse(B(hue),null,prior.Value,3,3);
    }
+   if(last==null)return;
+   var pen=new Pen(B(color),2){LineJoin=PenLineJoin.Round};
+   dc.DrawGeometry(null,pen,path);
+   dc.DrawEllipse(B(color),null,last.Value,3,3);
+  }
+  protected override void OnRender(DrawingContext dc){
+   double w=ActualWidth,h=ActualHeight;if(w<50||h<15)return;
+   for(int i=0;i<4;i++)dc.DrawLine(new Pen(B("#22293E"),1),new Point(1,5+i*(h-9)/3),new Point(w-2,5+i*(h-9)/3));
+   if(report==null)return;
+   double total=report.downloadSeconds+report.uploadSeconds,scale=(double)GetValue(ScaleProperty);
+   double split=TimeX(0,report.downloadSeconds,total,w);
+   dc.DrawLine(new Pen(B("#313C55"),1),new Point(split,5),new Point(split,h-5));
+   dc.PushClip(new RectangleGeometry(new Rect(0,0,w,h)));
+   DrawSeries(dc,report.downloads,(double)GetValue(DownloadTimeProperty),0,report.downloadSeconds,total,w,h,scale,a);
+   DrawSeries(dc,report.uploads,(double)GetValue(UploadTimeProperty),report.downloadSeconds,report.uploadSeconds,total,w,h,scale,b);
+   dc.Pop();
   }
  }
  SpeedReport lastSpeed=new SpeedReport();List<SpeedReport> speeds=new List<SpeedReport>();int downSeconds=6,upSeconds=6;
@@ -96,7 +191,7 @@ partial class Toolbox {
   }
   metrics[0].ToolTip="Median HTTPS response time after connecting, measured in milliseconds.";
   metrics[1].ToolTip="Mean absolute difference between consecutive latency samples.";
-  var plot=Place(p,new RatePlot{Height=65,a=accent,b=secondary,report=lastSpeed});
+  var plot=Place(p,new RatePlot{Height=65,a=accent,b=secondary});
   var plotLabel=Place(p,Cols(-1,0));plotLabel.Margin=M(0,4,0,12);var summary=Place(plotLabel,T("",12,Muted));var amount=Place(plotLabel,T("",12,Muted),1);
   var start=Btn("Start test",()=>{},true,0xE768);var stop=Btn("Stop",()=>{if(netCancel!=null)netCancel.Cancel();},false,0xE71A);stop.IsEnabled=false;
   var duration=new[]{3,6,10,15,18};
@@ -120,7 +215,7 @@ partial class Toolbox {
    var r=lastSpeed;host.Text=r.location+"    /    HTTPS speed test";phase.Text="●   "+r.phase;
    phase.Foreground=B(r.phase=="Failed"?"#FFAD90":r.phase=="Stopped"?Muted:Green);
    metrics[0].Text=Metric(r.latency);metrics[1].Text=Metric(r.jitter);metrics[2].Text=Metric(r.down);metrics[3].Text=Metric(r.up);
-   dial.up=r.phase=="Upload";dial.rate=dial.up?r.up:r.down;dial.InvalidateVisual();plot.report=r;plot.InvalidateVisual();
+   dial.Update(r);plot.Update(r);
    summary.Text=r.phase=="Ready"?"Live throughput   /   Mbps":r.phase=="Complete"?"Finished   ·   Gauge shows average download":r.phase=="Upload"?"Measuring upload…":r.phase=="Download"?"Measuring download…":r.phase=="Connecting"?"Checking idle latency and jitter…":r.phase;
    amount.Text=r.transferred>0?(r.transferred/1000000.0).ToString("0.0")+" MB transferred":"";
    notice.Text=speedNote==""?"Uses synthetic test data, up to 128 MB each way. Tests follow Windows routing. Results are estimates.":speedNote;
