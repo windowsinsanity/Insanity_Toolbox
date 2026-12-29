@@ -1,0 +1,42 @@
+name: Build and release Toolbox
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build version from tag
+        shell: pwsh
+        run: ./build.ps1 -Release $env:GITHUB_REF_NAME
+      - name: Package Toolbox
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(
+            'Insanity Toolbox.exe', 'Insanity Toolbox.ico', 'Launch Insanity Toolbox.cmd',
+            'Insanity Console.ps1', 'Insanity Admin.ps1', 'Console Data.ps1', 'DNS.ps1', 'Readme.txt'
+          )
+          $paths = foreach ($file in $files) {
+            (Get-Item -LiteralPath (Join-Path 'bin' $file)).FullName
+          }
+          $archive = "Insanity-Toolbox-$env:GITHUB_REF_NAME.zip"
+          Compress-Archive -LiteralPath $paths -DestinationPath $archive -CompressionLevel Optimal
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $archive" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $archive = "Insanity-Toolbox-$tag.zip"
+          gh release create $tag $archive "$archive.sha256" --verify-tag --title "Insanity Toolbox $tag" --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }

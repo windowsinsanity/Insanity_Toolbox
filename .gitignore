@@ -1,0 +1,7 @@
+/bin/*.exe
+/bin/test-results/
+/release/
+*.pdb
+*.log
+*.iso
+*.lnk
