@@ -9,7 +9,9 @@ Insanity Toolbox is a standalone Windows 11 x64 desktop utility for **Windows 11
 The canonical source is the private [windowsinsanity/Insanity_Toolbox repository](https://github.com/windowsinsanity/Insanity_Toolbox). GitHub Actions builds and publishes the Toolbox ZIP. The [release page](https://github.com/windowsinsanity/Insanity_Toolbox/releases) is the source for published downloads. At the time of this handoff, the current release is **v1.0**.
 
 - [Project map](PROJECT_MAP.md) groups the main source files by feature.
-- [Build and release guide](BUILD_AND_RELEASE.md) covers rebuilding, tests, and publishing.
+- [Change history](CHANGE_HISTORY.md) records what was implemented, fixed and tested.
+- [Build and release guide](BUILD_AND_RELEASE.md) covers rebuilding, tests, publishing and changelogs.
+- [Where to pick up next](NEXT.md) lists suggested next steps and a checklist for future changes.
 - [Local user guide](../bin/Readme.txt) is the same guide opened by **About Toolbox → Local help**.
 
 ## Recover after reinstalling Windows
