@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -48,52 +49,48 @@ partial class Toolbox {
 
  static Window CreateStartupWindow(out ProgressBar progress) {
   var window=new Window {
-   Title="Opening Insanity Toolbox",Width=500,Height=440,WindowStartupLocation=WindowStartupLocation.CenterScreen,
+   Title="Opening Insanity Toolbox",Width=505,Height=148,WindowStartupLocation=WindowStartupLocation.CenterScreen,
    WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ResizeMode=ResizeMode.NoResize,
    ShowInTaskbar=false,Topmost=true,FontFamily=new FontFamily("Segoe UI"),UseLayoutRounding=true
   };
-  var layout=Stack();
-  layout.Width=378;
-  layout.HorizontalAlignment=HorizontalAlignment.Center;
-  var logo=Place(layout,CreateStartupLogo(window));
-  logo.Margin=M(0,-12,0,-4);
-  Place(layout,T("INSANITY TOOLBOX",29,TextColor,true)).HorizontalAlignment=HorizontalAlignment.Center;
-  var version=Place(layout,T(Version,12,"#AD92FF",true));
-  version.HorizontalAlignment=HorizontalAlignment.Center;
-  version.Margin=M(0,4,0,0);
-  progress=Place(layout,new ProgressBar {
-   Height=8,Minimum=0,Maximum=100,Value=0,Template=CreateGlowingProgressTemplate()
+  var layout=Cols(136,-1);
+  var logoPanel=Place(layout,Box(CreateStartupLogo(window),"#142623",0,0,null));
+  logoPanel.CornerRadius=new CornerRadius(12,0,0,12);
+  logoPanel.BorderBrush=B("#29403E");
+  logoPanel.BorderThickness=M(0,0,1,0);
+  logoPanel.Background=new RadialGradientBrush(C("#214039"),C("#122421")){
+   Center=new Point(.45,.46),GradientOrigin=new Point(.44,.42),RadiusX=.78,RadiusY=.74
+  };
+  var content=Place(layout,Stack(),1);
+  content.Margin=M(24,0,24,0);
+  Place(content,T("INSANITY TOOLBOX",22,TextColor,true));
+  Place(content,T("Launching Toolbox…",12.5,"#A9BCC0")).Margin=M(0,5,0,0);
+  progress=Place(content,new ProgressBar {
+   Height=6,Minimum=0,Maximum=100,Value=0,Template=CreateGlowingProgressTemplate()
   });
-  progress.Margin=M(0,27,0,12);
+  progress.Margin=M(0,14,0,8);
   System.Windows.Automation.AutomationProperties.SetAutomationId(progress,"StartupProgress");
   System.Windows.Automation.AutomationProperties.SetName(progress,"Startup progress");
-  var caption=Place(layout,Cols(-1,0));
-  Place(caption,T("Starting up…",12,Muted));
-  var percent=Place(caption,T("0%",13,TextColor,true),1);
+  var caption=Place(content,Cols(-1,0));
+  Place(caption,T(Version,12,"#A3DBCF",true));
+  var percent=Place(caption,T("0%",13,"#E3FDF4",true),1);
   percent.SetBinding(TextBlock.TextProperty,new Binding("Value"){Source=progress,StringFormat="{0:0}%"});
-  var panel=Box(layout,Base,24,18,"#35384E");
-  panel.Background=new RadialGradientBrush {
-   Center=new Point(.5,.27),GradientOrigin=new Point(.5,.23),RadiusX=.76,RadiusY=.79,
-   GradientStops=new GradientStopCollection {
-    new GradientStop(C("#19182F"),0),new GradientStop(C("#10101F"),.53),new GradientStop(C("#080A12"),1)
-   }
-  };
-  window.Content=panel;
+  window.Content=Box(layout,"#111B20",0,13,"#304642");
   return window;
  }
 
  static ControlTemplate CreateGlowingProgressTemplate() {
   var track=new FrameworkElementFactory(typeof(Grid),"PART_Track");
   var background=new FrameworkElementFactory(typeof(Border));
-  background.SetValue(Border.BackgroundProperty,B("#272943"));
-  background.SetValue(Border.CornerRadiusProperty,new CornerRadius(4));
+  background.SetValue(Border.BackgroundProperty,B("#293D3E"));
+  background.SetValue(Border.CornerRadiusProperty,new CornerRadius(3));
   track.AppendChild(background);
 
   var fill=new FrameworkElementFactory(typeof(Border),"PART_Indicator");
   fill.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Left);
-  fill.SetValue(Border.CornerRadiusProperty,new CornerRadius(4));
-  fill.SetValue(Border.BackgroundProperty,Blend("#A681FF","#69E9FF"));
-  var halo=new DropShadowEffect{Color=C("#8F9CFF"),ShadowDepth=0,BlurRadius=16,Opacity=.95};
+  fill.SetValue(Border.CornerRadiusProperty,new CornerRadius(3));
+  fill.SetValue(Border.BackgroundProperty,Blend("#2ACBAD","#9BFFE6"));
+  var halo=new DropShadowEffect{Color=C("#35E9BF"),ShadowDepth=0,BlurRadius=14,Opacity=.88};
   halo.Freeze();
   fill.SetValue(UIElement.EffectProperty,halo);
   track.AppendChild(fill);
@@ -101,8 +98,8 @@ partial class Toolbox {
  }
 
  static Image CreateStartupLogo(Window window) {
-  const int pixels=272;
-  var artwork=new Image{Width=pixels,Height=pixels,HorizontalAlignment=HorizontalAlignment.Center};
+  const int pixels=232;
+  var artwork=new Image{Width=116,Height=116,HorizontalAlignment=HorizontalAlignment.Center};
   var frames=new List<BitmapSource>();
   var delays=new List<TimeSpan>();
   using(var source=typeof(Toolbox).Assembly.GetManifestResourceStream("StartupLogo"))
@@ -129,14 +126,24 @@ partial class Toolbox {
   }
   artwork.Source=frames[0];
   if(frames.Count>1) {
+   const int blinkInterval=2000;
    int current=0;
-   var timer=new DispatcherTimer(DispatcherPriority.Render){Interval=delays[0]};
+   var clock=new Stopwatch();
+   var timer=new DispatcherTimer(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(15)};
    timer.Tick+=(s,e)=>{
-    current=(current+1)%frames.Count;
-    artwork.Source=frames[current];
-    timer.Interval=delays[current];
+    double elapsed=clock.Elapsed.TotalMilliseconds;
+    double offset=elapsed%blinkInterval;
+    int next=0;
+    if(elapsed>=blinkInterval){
+     // Frame zero is the resting pose. Keep the GIF's timing within each blink.
+     for(int i=1;i<frames.Count;i++){
+      if(offset<delays[i].TotalMilliseconds){next=i;break;}
+      offset-=delays[i].TotalMilliseconds;
+     }
+    }
+    if(next!=current){current=next;artwork.Source=frames[current];}
    };
-   window.Loaded+=(s,e)=>timer.Start();
+   window.Loaded+=(s,e)=>{clock.Start();timer.Start();};
    window.Closed+=(s,e)=>timer.Stop();
   }
   return artwork;
