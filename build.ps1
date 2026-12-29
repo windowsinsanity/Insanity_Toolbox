@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if($Release -cnotmatch '^v\.?(?<major>[0-9]{1,4})\.(?<minor>[0-9]{1,4})(?:\.(?<patch>[0-9]{1,4}))?$'){throw 'Use a release tag such as v1.0 or v1.1.2.'}
 $parts=@([int]$Matches.major,[int]$Matches.minor)
 if($Matches.patch){$parts+=@([int]$Matches.patch)}
-$version=$parts -join '.'
+$version=if($parts.Length -eq 3 -and $parts[2] -eq 0){$parts[0..1] -join '.'}else{$parts -join '.'}
 $assemblyVersion=(@($parts)+@(0,0,0,0))[0..3] -join '.'
 $fw=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $refs=@('System','System.Core','Microsoft.VisualBasic','System.ServiceProcess','System.Xml','System.Management','System.Drawing','System.Windows.Forms','System.Net.Http','System.Web.Extensions','System.IO.Compression','System.IO.Compression.FileSystem','System.Xaml','WPF\PresentationFramework','WPF\PresentationCore','WPF\WindowsBase','WPF\UIAutomationTypes')|ForEach-Object{ '/reference:'+(Join-Path $fw "$_.dll") }
@@ -19,6 +19,6 @@ using System.Reflection;
 [assembly: AssemblyInformationalVersion("$version")]
 partial class Toolbox { const string Version="v$version"; }
 "@ | Set-Content -LiteralPath $stamp -Encoding UTF8
- & (Join-Path $fw 'csc.exe') /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ '/out:bin\Insanity Toolbox.exe' '/win32icon:bin\Insanity Toolbox.ico' /resource:Theme.xaml,Theme /resource:7zr.exe,PortableExtractor /resource:Insanity_Logo_Blink.gif,StartupLogo /win32manifest:app.manifest @refs *.cs $stamp
+ & (Join-Path $fw 'csc.exe') /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ '/out:bin\Insanity Toolbox.exe' '/win32icon:bin\Insanity Toolbox.ico' /resource:Theme.xaml,Theme /resource:7zr.exe,PortableExtractor /resource:Insanity_Logo_Blink.gif,StartupLogo /resource:ApplyUpdate.ps1,ApplyUpdateScript /win32manifest:app.manifest @refs *.cs $stamp
  if($LASTEXITCODE){throw 'Compile failed'}
 }finally{if(Test-Path -LiteralPath $stamp){Remove-Item -LiteralPath $stamp}}

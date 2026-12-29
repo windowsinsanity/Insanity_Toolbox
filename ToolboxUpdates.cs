@@ -17,6 +17,9 @@ partial class Toolbox {
  const string ReleaseSite = "https://github.com/" + ReleaseRepository + "/releases";
  Button updateNotice;
  string availableRelease;
+ string availableChangelog;
+ long availableAssetId;
+ string availableDigest;
  bool checkingRelease;
  string releaseStatus = "Check GitHub for a newer version.";
 
@@ -69,7 +72,12 @@ partial class Toolbox {
   }
  }
 
- static async Task<string> FetchNewRelease(string installed,CancellationToken stop) {
+ sealed class ToolboxRelease {
+  public string Tag, Notes, Digest;
+  public long AssetId;
+ }
+
+ static async Task<ToolboxRelease> FetchReleaseDetails(string installed,CancellationToken stop) {
   using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false})){
    client.Timeout=TimeSpan.FromSeconds(12);
    client.MaxResponseContentBufferSize=262144;
@@ -90,7 +98,26 @@ partial class Toolbox {
       if(response.StatusCode==HttpStatusCode.Unauthorized || response.StatusCode==HttpStatusCode.Forbidden)
        throw new InvalidOperationException("GitHub denied access. Check your GitHub sign-in or try again later.");
       response.EnsureSuccessStatusCode();
-      return NewReleaseTag(await response.Content.ReadAsStringAsync(),installed);
+      var json=await response.Content.ReadAsStringAsync();
+      var tag=NewReleaseTag(json,installed);
+      if(tag==null) return null;
+      var fields=new JavaScriptSerializer{MaxJsonLength=262144}.Deserialize<Dictionary<string,object>>(json);
+      object body,assets;
+      var release=new ToolboxRelease{Tag=tag,Notes=fields.TryGetValue("body",out body)?body as string:null};
+      if(fields.TryGetValue("assets",out assets)&&assets is System.Collections.IEnumerable) {
+       foreach(var entry in (System.Collections.IEnumerable)assets) {
+        var asset=entry as Dictionary<string,object>;
+        object name,digest,id;
+        long assetId;
+        if(asset==null||!asset.TryGetValue("name",out name)||!Equals(name,"Insanity-Toolbox-"+tag+".zip")||
+         !asset.TryGetValue("id",out id)||!long.TryParse(Convert.ToString(id),out assetId)||assetId<=0||
+         !asset.TryGetValue("digest",out digest)||!Regex.IsMatch(digest as string??"",@"\Asha256:[0-9a-fA-F]{64}\z")) continue;
+        release.AssetId=assetId;
+        release.Digest=((string)digest).Substring(7);
+        break;
+       }
+      }
+      return release;
      }
     }
    }
@@ -98,10 +125,17 @@ partial class Toolbox {
   }
  }
 
+ static async Task<string> FetchNewRelease(string installed,CancellationToken stop) {
+  var release=await FetchReleaseDetails(installed,stop);
+  return release==null?null:release.Tag;
+ }
+
  void UpdateReleaseNotice() {
   if(updateNotice==null) return;
   updateNotice.Visibility=availableRelease==null?Visibility.Collapsed:Visibility.Visible;
-  updateNotice.Content=availableRelease==null?"Update available":"Update "+availableRelease;
+  string label=availableRelease==null?"Toolbox update":"Toolbox Update Available! v."+availableRelease.TrimStart('v','.');
+  updateNotice.Content=label;
+  System.Windows.Automation.AutomationProperties.SetName(updateNotice,label);
  }
 
  async Task CheckToolboxRelease(bool manual) {
@@ -109,7 +143,11 @@ partial class Toolbox {
   checkingRelease=true;
   if(manual) Status("Checking GitHub for Toolbox updates…");
   try{
-   availableRelease=await FetchNewRelease(Version,lifetime.Token);
+   var release=await FetchReleaseDetails(Version,lifetime.Token);
+   availableRelease=release==null?null:release.Tag;
+   availableChangelog=release==null?null:release.Notes;
+   availableAssetId=release==null?0:release.AssetId;
+   availableDigest=release==null?null:release.Digest;
    releaseStatus=availableRelease==null?"No newer published release found.":"Version "+availableRelease+" is available on GitHub.";
   }catch(OperationCanceledException){
    return;
@@ -121,7 +159,8 @@ partial class Toolbox {
   UpdateReleaseNotice();
   if(manual){
    Status(releaseStatus);
-   Info(releaseStatus);
+   if(availableRelease==null) Info(releaseStatus);
+   else ShowUpdate();
   }
  }
 

@@ -38,5 +38,9 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           $archive = "Insanity-Toolbox-$tag.zip"
-          gh release create $tag $archive "$archive.sha256" --verify-tag --title "Insanity Toolbox $tag" --generate-notes
+          $notes = "release-notes/$tag.md"
+          $releaseArgs = @('release','create',$tag,$archive,"$archive.sha256",'--verify-tag','--title',"Insanity Toolbox $tag")
+          if (Test-Path -LiteralPath $notes) { $releaseArgs += @('--notes-file',$notes) }
+          else { $releaseArgs += '--generate-notes' }
+          gh @releaseArgs
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }
