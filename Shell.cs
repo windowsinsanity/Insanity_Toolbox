@@ -166,7 +166,10 @@ partial class Toolbox:Window {
   var session=Place(bottom,Stack(true));session.Margin=M(12,7,0,2);Place(session,T("●",11,Green));Place(session,T(admin?"Administrator":"Standard session",12,Muted)).Margin=M(8);
   layout=Rows(43,78,-1,38);Place(canvas,layout,1);
   var top=Place(layout,Cols(-1,0,0,0,0,0,0));top.Background=B(Base);Drag(top);
-  updateNotice=Place(top,Btn("Toolbox update",ShowUpdate,true),1);
+  updateNotice=Place(top,Btn("Check for updates",async()=>{
+   if(availableRelease==null) await CheckToolboxRelease(true);
+   else ShowUpdate();
+  }),1);
   updateNotice.Margin=M(0,0,8,0);
   UpdateReleaseNotice();
   Place(top,Btn("Monitor",ToggleWidget,false,0xE9D9),2).Background=Brushes.Transparent;

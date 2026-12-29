@@ -132,9 +132,15 @@ partial class Toolbox {
 
  void UpdateReleaseNotice() {
   if(updateNotice==null) return;
-  updateNotice.Visibility=availableRelease==null?Visibility.Collapsed:Visibility.Visible;
-  string label=availableRelease==null?"Toolbox update":"Toolbox Update Available! v."+availableRelease.TrimStart('v','.');
+  string label=availableRelease==null?"Check for updates":"Toolbox Update Available! v."+availableRelease.TrimStart('v','.');
   updateNotice.Content=label;
+  if(availableRelease==null){
+   updateNotice.ClearValue(Control.BackgroundProperty);
+   updateNotice.ClearValue(Control.ForegroundProperty);
+  }else{
+   updateNotice.Background=Blend(accent,secondary);
+   updateNotice.Foreground=B("#101021");
+  }
   System.Windows.Automation.AutomationProperties.SetName(updateNotice,label);
  }
 
