@@ -101,24 +101,9 @@ partial class Toolbox {
   }
   if(widget!=null){history.Add(Math.Max(cpu,0));if(history.Count>40)history.RemoveAt(0);RenderMonitor();}
  }
- class Waves:FrameworkElement{
-  public string A,E;public ImageSource Mark;protected override void OnRender(DrawingContext dc){
-   double w=ActualWidth,h=ActualHeight;dc.PushClip(new RectangleGeometry(new Rect(0,0,w,h),13,13));
-   var bg=Blend(A,E,8);dc.DrawRectangle(bg,null,new Rect(0,0,w,h));
-   for(int i=0;i<26;i++){double f=i/25.0;var path=new StreamGeometry();using(var g=path.Open()){g.BeginFigure(new Point(w*.42,h*(1.2-f*.13)),false,false);g.BezierTo(new Point(w*.76,h*(1.27-f*.18)),new Point(w*(.54+f*.2),h*(-.5+f*1.75)),new Point(w*1.07,h*(.28-f*.8)),true,false);}var b=Blend("#EDF8FF","#FFFFFF");b.Opacity=.11+.45*Math.Pow(Math.Sin(f*Math.PI),6);dc.DrawGeometry(null,new Pen(b,i%11==0?1.5:.75),path);}
-   if(Mark!=null){
-    double size=h*1.2;
-    dc.PushOpacity(.24);
-    dc.DrawImage(Mark,new Rect(w-size-18,(h-size)/2,size,size));
-    dc.Pop();
-   }
-   dc.Pop();
-  }
- }
-
  void Dashboard(){
   Intro("Overview","Windows 11  /  Insanity Pro Superlite");
-  DashboardBanner();
+  BrandBanner("T H I S   D E V I C E",PC("Windows"),PC("Version")+"     /     "+Environment.MachineName+"     /     "+TimeZoneInfo.Local.StandardName);
   var grid=Add(Cols(-1,-1,-1,-1),11);
   var names=new[]{"OS build","Insanity Edition","Architecture","Session"};var data=new[]{PC("Build"),"Superlite",PC("Architecture"),PC("Session")};
   for(int i=0;i<4;i++){var p=Stack();Place(p,T(names[i],12,Muted));Place(p,T(data[i],15,TextColor,true)).Margin=M(0,4);
@@ -150,12 +135,11 @@ partial class Toolbox {
  void SaveText(string filename,string content){var dlg=new SaveFileDialog{FileName=filename,Filter="Text document|*.txt"};if(!test&&dlg.ShowDialog(this)==true){File.WriteAllText(dlg.FileName,content,Encoding.UTF8);Status("Report saved");}}
  void About(){
   Intro("About Toolbox","Insanity Toolbox    /    "+Version);
-  var g=Add(new Grid{Height=104});Place(g,new Waves{A=accent,E=secondary,Mark=Icon});var s=Place(g,Stack());s.Margin=M(22);Place(s,T("Insanity Toolbox  "+Version,25,"#0E1029",true));Place(s,T("Windows 11 - Insanity Pro Superlite",14,"#191B41"));
+  BrandBanner("A B O U T   T O O L B O X","Insanity Toolbox "+Version,"Windows 11 - Insanity Pro Superlite");
   Row("About This PC","Hardware, storage, Windows build and exportable report.",Btn("View details",()=>Go("About This PC")),0xE7F8);
   Row("Toolbox updates",releaseStatus,Buttons(Btn("Check for updates",async()=>await CheckToolboxRelease(true)),Btn("GitHub releases",OpenReleasePage)),0xE72C);
-  Row("Numbered console","Use the original keyboard-driven Insanity menus.",Btn("Open console",()=>Open(FileAt("Launch Insanity Toolbox.cmd"))),0xE756);
   Row("Activity and preferences","View your log, saved settings and preference backups.",Btn("Open folder",()=>{Directory.CreateDirectory(Data);Open(Data);}),0xE8B7);
-  Row("Local help","Features, requirements and recovery steps.",Btn("Read guide",()=>Inspect("Insanity Toolbox "+Version,File.ReadLines(FileAt("Readme.txt")))),0xE897);
+  Row("Local help","Find setup steps, tool instructions and recovery options.",Btn("Read guide",ShowLocalHelp),0xE897);
   Row("Keyboard shortcuts","Ctrl + K   Search tools      •      Enter   Open first result      •      Esc   Dismiss search",null,0xE765);
  }
  string PrefFile{get{return Path.Combine(Data,"appearance.txt");}}

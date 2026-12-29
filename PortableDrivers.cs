@@ -42,7 +42,7 @@ partial class Toolbox {
    "b54f6ec911c1be6fcf7c7a8a5d2a3a6ac99b6ea23252266de2136a5731d623ff","",
    "SDI64-drv.exe","Snappy Driver Installer Lite (Insanity)")
  };
- static bool TestingGhostDownload {get{return test&&Environment.GetCommandLineArgs().Contains("--ghost-download-test");}}
+ static bool TestingDriverDownload {get{return test&&Environment.GetCommandLineArgs().Contains("--driver-download-test");}}
  CancellationTokenSource portableJob;
  DriverPackage activePortablePackage;
 
@@ -74,7 +74,7 @@ partial class Toolbox {
  }
 
  async void InstallPortable(DriverPackage package) {
-  if((test&&!TestingGhostDownload) || portableJob!=null) return;
+  if((test&&!TestingDriverDownload) || portableJob!=null) return;
   var job = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
   job.CancelAfter(TimeSpan.FromMinutes(15));
   portableJob = job;

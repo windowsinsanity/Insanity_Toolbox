@@ -23,8 +23,15 @@ partial class Toolbox {
    UpdateLayout();
    var waves=ChildrenOf(body).OfType<DashboardWaveField>().Single();
    byte[] pixels=BannerPixels(waves);
-   tints.Add(BitConverter.ToString(pixels,30*(int)waves.ActualWidth*4+200,4));
+   var tint=BitConverter.ToString(pixels,30*(int)waves.ActualWidth*4+200,4);
+   tints.Add(tint);
    Capture("Dashboard "+themes[i]);
+   Go("About Toolbox");
+   UpdateLayout();
+   var aboutWaves=ChildrenOf(body).OfType<DashboardWaveField>().Single();
+   var aboutTint=BitConverter.ToString(BannerPixels(aboutWaves),30*(int)aboutWaves.ActualWidth*4+200,4);
+   Expect(tint==aboutTint&&ChildrenOf(body).OfType<Image>().Any(image=>image.Width==112),"Matching About banner palette and logo");
+   Capture("About Toolbox "+themes[i]);
   }
   Expect(tints.Count==themes.Length,"Theme-dependent dashboard background");
   if(SystemParameters.ClientAreaAnimation){
@@ -49,7 +56,7 @@ partial class Toolbox {
   theme=original;
   Build();
   Go("Dashboard");
-  results.Add("PASS · dashboard banner follows all four themes, with moving waves and blinking logo when system animations are enabled");
+  results.Add("PASS · About and Dashboard share all four themes, with moving waves and blinking logo when system animations are enabled");
  }
 
  static byte[] BannerPixels(FrameworkElement view){

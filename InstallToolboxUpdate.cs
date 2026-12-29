@@ -13,8 +13,7 @@ using System.Windows.Controls;
 
 partial class Toolbox {
  static readonly string[] UpdateFiles={
-  "Insanity Toolbox.exe","Insanity Toolbox.ico","Launch Insanity Toolbox.cmd","Insanity Console.ps1",
-  "Insanity Admin.ps1","Console Data.ps1","DNS.ps1","Readme.txt"
+  "Insanity Toolbox.exe","Insanity Toolbox.ico","Insanity Admin.ps1","DNS.ps1","Readme.txt"
  };
  bool installingUpdate;
 

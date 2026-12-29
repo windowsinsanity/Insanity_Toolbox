@@ -48,6 +48,9 @@ partial class Toolbox {
    }
    await TestDiagnostics(list);
    await VerifyDashboardBanner(list);
+   var help=ReadHelpSections(FileAt("Readme.txt"));
+   Expect(help.Length==6&&help.All(section=>section.Lines.Count>0)&&help.Any(section=>section.Title=="Toolbox updates"),"Current Local Help sections");
+   await TestCacheScan(list);
    Expect(NewReleaseTag("{\"tag_name\":\"v.1.1\",\"draft\":false,\"prerelease\":false}","v1.0")=="v.1.1","New release version");
    Expect(NewReleaseTag("{\"tag_name\":\"v1.0.0\",\"draft\":false,\"prerelease\":false}","v1.0")==null,"Equivalent release version");
    Expect(NewReleaseTag("{\"tag_name\":\"v1.1\",\"draft\":false,\"prerelease\":true}","v1.0")==null,"Skip prereleases");
@@ -57,7 +60,7 @@ partial class Toolbox {
    }
    await TestPortablePackage();
    list.Add("PASS · portable ZIP extraction / shortcut / zone marking / checksum mismatch / ZIP traversal");
-   if(TestingGhostDownload){
+   if(TestingDriverDownload){
     Go("Drivers");
     foreach(var package in driverPackages){
      Expect((string)package.Install.Content=="Install","Portable publisher Install button");
@@ -71,9 +74,9 @@ partial class Toolbox {
      Expect(package.Status.StartsWith("Ready."),package.Status);
      Expect(Directory.GetFiles(Path.Combine(preview,"Portable Apps"),Path.GetFileName(package.Launcher),SearchOption.AllDirectories).Length>0
       && Directory.GetFiles(preview,package.Shortcut+"*.lnk").Length>0,"Missing launcher or shortcut for "+package.Title);
-     list.Add("PASS · Driver publishers Install downloaded the Ghost archive, verified and extracted "+package.Title+" and created a shortcut");
+     list.Add("PASS · Driver publishers Install downloaded the portable archive, verified and extracted "+package.Title+" and created a shortcut");
     }
-    Capture("Ghost portable completed");
+    Capture("Driver package installation");
    }
    foreach(var cat in Apps.Select(a=>a.Split('|')[0]).Distinct().Concat(new[]{"Windows Apps"})){
     category=cat;Go("App Library");Expect(body.Children.Count>4,"Missing apps "+cat);

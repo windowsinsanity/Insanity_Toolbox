@@ -6,7 +6,8 @@ param(
  [Parameter(Mandatory)][string]$TargetVersion
 )
 $ErrorActionPreference='Stop'
-$files=@('Insanity Toolbox.exe','Insanity Toolbox.ico','Launch Insanity Toolbox.cmd','Insanity Console.ps1','Insanity Admin.ps1','Console Data.ps1','DNS.ps1','Readme.txt')
+$files=@('Insanity Toolbox.exe','Insanity Toolbox.ico','Insanity Admin.ps1','DNS.ps1','Readme.txt')
+$retired=@('Launch Insanity Toolbox.cmd','Insanity Console.ps1','Console Data.ps1')
 $exe=Join-Path $Installation $files[0]
 $backup=Join-Path $Staging 'original'
 $payload=Join-Path $Staging 'payload'
@@ -29,6 +30,13 @@ try {
   if(Test-Path -LiteralPath $to){Move-Item -LiteralPath $to -Destination (Join-Path $backup $name)}
   $replaced.Add($name)
   Move-Item -LiteralPath $from -Destination $to
+ }
+ foreach($name in $retired){
+  $to=Join-Path $Installation $name
+  if(Test-Path -LiteralPath $to -PathType Leaf){
+   Move-Item -LiteralPath $to -Destination (Join-Path $backup $name)
+   $replaced.Add($name)
+  }
  }
  $updated=Start-Process -FilePath $exe -WorkingDirectory $Installation -PassThru
  $timer=[Diagnostics.Stopwatch]::StartNew()

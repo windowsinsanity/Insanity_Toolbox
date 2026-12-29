@@ -209,6 +209,6 @@ partial class Toolbox {
 152|M|SYSTEM\CurrentControlSet\Services\dmwappushservice|Start|service|Service|Disable WAP push routing startup|Can affect device management and message delivery. Avoid on managed devices.
 153|M|SYSTEM\CurrentControlSet\Services\WerSvc|Start|service|Service|Disable error reporting service startup|May reduce crash troubleshooting and support information.
 154|M|SYSTEM\CurrentControlSet\Services\MapsBroker|Start|service|Service|Disable Downloaded Maps startup|Offline maps and their updates may become unavailable.
-155|M|SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management|FeatureSettingsOverride,FeatureSettingsOverrideMask|?|Security|Spectre and Meltdown mitigations|Checks whether overrides exist. CPU, firmware and OS state determine protection. No mitigation changes are offered.";
+155|M|SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management|FeatureSettingsOverride,FeatureSettingsOverrideMask|?|Security|CPU speculative-execution mitigations|Checks whether overrides exist. CPU, firmware and OS state determine protection. No mitigation changes are offered.";
 
 }

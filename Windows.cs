@@ -176,17 +176,65 @@ class Junk{public string path;public long size,tick;}
    new Bucket{name="NVIDIA shader cache",path=Path.Combine(Local,@"NVIDIA\DXCache"),desc="DirectX graphics cache"},
    new Bucket{name="AMD shader cache",path=Path.Combine(Local,@"AMD\DxCache"),desc="DirectX graphics cache"},
    new Bucket{name="Crash dumps",path=Path.Combine(Local,"CrashDumps"),desc="Keep these if you are troubleshooting"}};
-  var totals=Result("No scan yet. Files must be over 7 days old and unchanged for 7 days.");
+  var scanPanel=Stack();
+  var summary=Place(scanPanel,Cols(0,-1,0));
+  var scanIcon=Place(summary,Box(IconText(0xE721,18,accent),"#25263C",9,9,null));
+  scanIcon.Margin=M(0,0,12,0);
+  var caption=Place(summary,Stack(),1);
+  var scanTitle=Place(caption,T("Cache scan",16,TextColor,true));
+  var totals=Place(caption,T("Scan files that are older than 7 days and unchanged for 7 days.",12.5,Muted,false,true));
+  totals.Margin=M(0,3,0,0);
+  var count=Place(summary,T("",12,accent,true),2);
+  count.Margin=M(8,0,0,0);
+  var meter=Place(scanPanel,new ProgressBar{
+   Height=6,Minimum=0,Maximum=bins.Length,Value=0,
+   Foreground=Blend(accent,secondary),Background=B("#2A2F44"),Visibility=Visibility.Collapsed
+  });
+  meter.Margin=M(0,12,0,0);
+  System.Windows.Automation.AutomationProperties.SetName(meter,"Cache scan progress");
+  Add(Box(scanPanel),12);
   Action sum=()=>{var chosen=bins.Where(b=>b.toggle.IsChecked==true).SelectMany(b=>b.files);totals.Text=Bytes(bins.Sum(b=>b.files.Sum(f=>f.size)))+" found      /      "+chosen.Count()+" selected      /      "+Bytes(chosen.Sum(f=>f.size));};
   foreach(var b in bins){
     var controls=Stack(true);b.label=Place(controls,T("—",12,Muted));b.label.Margin=M(0,0,15);b.toggle=Place(controls,Switch(false,on=>sum()));b.toggle.IsEnabled=false;
     Row(b.name,b.desc,b.toggle.Parent as FrameworkElement,0xE74D).ToolTip=b.path;
   }
-  var scan=Btn("Scan sizes",()=>Work("Scanning local caches…",async()=>{
-    foreach(var b in bins){b.toggle.IsEnabled=false;b.toggle.IsChecked=false;b.label.Text="Scanning…";b.files=await Task.Run(()=>Scan(b.path));b.label.Text=Bytes(b.files.Sum(f=>f.size));b.toggle.IsEnabled=b.files.Count>0;}sum();
+  Button scan=null;
+  bool scanning=false;
+  scan=Btn("Scan sizes",()=>Work("Scanning local caches…",async()=>{
+    scanning=true;
+    scan.IsEnabled=false;
+    meter.BeginAnimation(ProgressBar.ValueProperty,null);
+    meter.Value=0;
+    meter.Visibility=Visibility.Visible;
+    scanTitle.Text="Scanning local caches";
+    scanTitle.Foreground=B(TextColor);
+    var started=Stopwatch.StartNew();
+    foreach(var b in bins){b.toggle.IsEnabled=false;b.toggle.IsChecked=false;b.label.Text="—";}
+    try{
+     for(int i=0;i<bins.Length;i++){
+      var b=bins[i];
+      count.Text=i+" / "+bins.Length+" checked";
+      totals.Text="Checking "+b.name.ToLowerInvariant()+"…";
+      b.label.Text="Scanning…";
+      b.files=await Task.Run(()=>Scan(b.path));
+      b.label.Text=Bytes(b.files.Sum(f=>f.size));
+      meter.BeginAnimation(ProgressBar.ValueProperty,new System.Windows.Media.Animation.DoubleAnimation(i+1,TimeSpan.FromMilliseconds(170)));
+     }
+     int remaining=680-(int)started.ElapsedMilliseconds;
+     if(remaining>0)await Task.Delay(remaining);
+     count.Text=bins.Length+" / "+bins.Length+" checked";
+     scanTitle.Text="Scan complete";
+     scanTitle.Foreground=B(Green);
+     foreach(var b in bins)b.toggle.IsEnabled=b.files.Count>0;
+     sum();
+    }catch{
+     scanTitle.Text="Scan interrupted";
+     totals.Text="Run the scan again before selecting files.";
+     throw;
+    }finally{scanning=false;scan.IsEnabled=true;}
   }),true,0xE721);
   Func<List<Junk>> selected=()=>bins.Where(b=>b.toggle.IsChecked==true&&b.toggle.IsEnabled).SelectMany(b=>b.files).ToList();
-  Bar(scan,Btn("Select caches",()=>{foreach(var b in bins)b.toggle.IsChecked=b.toggle.IsEnabled&&b!=bins.Last();sum();}),Btn("Preview files",()=>{var items=selected();if(items.Count==0){Status("Scan and choose a category first.");return;}Inspect("Selected files",items.Select(f=>Bytes(f.size)+"     "+f.path));}),
+  Bar(scan,Btn("Select caches",()=>{if(scanning)return;foreach(var b in bins)b.toggle.IsChecked=b.toggle.IsEnabled&&b!=bins.Last();sum();}),Btn("Preview files",()=>{var items=selected();if(items.Count==0){Status("Scan and choose a category first.");return;}Inspect("Selected files",items.Select(f=>Bytes(f.size)+"     "+f.path));}),
   Btn("Recycle selected",()=>{
     var todo=selected();if(todo.Count==0){Status("No files selected.");return;}
     if(!Ask("Send "+todo.Count+" files ("+Bytes(todo.Sum(f=>f.size))+") to the Recycle Bin?\n\n"+string.Join("\n",bins.Where(b=>b.toggle.IsChecked==true).Select(b=>b.path))+"\n\nWindows may ask for additional confirmation. Cancel if permanent deletion is offered."))return;

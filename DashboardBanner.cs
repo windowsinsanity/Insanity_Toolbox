@@ -6,16 +6,16 @@ using System.Windows.Media;
 using System.Windows.Threading;
 
 partial class Toolbox {
- void DashboardBanner() {
+ void BrandBanner(string label,string title,string subtitle) {
   var banner=Add(new Grid{Height=117},12);
   Place(banner,new DashboardWaveField(C(accent),C(secondary)));
   var columns=Place(banner,Cols(-1,136));
   var text=Place(columns,Stack());
   text.Margin=M(22,0,0,0);
-  Place(text,T("T H I S   D E V I C E",10.5,accent,true));
-  var name=Place(text,T(PC("Windows"),25,TextColor,true));
+  Place(text,T(label,10.5,accent,true));
+  var name=Place(text,T(title,25,TextColor,true));
   name.Margin=M(0,3,0,4);
-  Place(text,T(PC("Version")+"     /     "+Environment.MachineName+"     /     "+TimeZoneInfo.Local.StandardName,12.5,"#C2CBDD"));
+  Place(text,T(subtitle,12.5,"#C2CBDD"));
 
   var area=Place(columns,new Grid{Width=125,Height=115,VerticalAlignment=VerticalAlignment.Center},1);
   area.Margin=M(0,0,11,0);

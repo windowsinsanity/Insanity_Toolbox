@@ -36,10 +36,22 @@ partial class Toolbox {
   }
  }
  void TestButton(string label){
-  Expect(test&&new[]{"Look up","Ping","Run test","Start test","Stop","Check Compact OS","Check modes","Go to 013","Go to 118"}.Contains(label),"Unexpected test request");
+  Expect(test&&new[]{"Look up","Ping","Run test","Start test","Stop","Check Compact OS","Check modes","Go to 013","Go to 118","Scan sizes"}.Contains(label),"Unexpected test request");
   UpdateLayout();var btn=ChildrenOf(body).OfType<Button>().SingleOrDefault(x=>AutomationProperties.GetName(x)==label||string.Equals(x.Content as string,label));
   Expect(btn!=null,"Missing button "+label);
   Expect(btn.IsEnabled,label+" disabled");btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,btn));
+ }
+ async Task TestCacheScan(List<string> list){
+  Go("Cache Cleanup");
+  TestButton("Scan sizes");
+  var progress=ChildrenOf(body).OfType<ProgressBar>().Single();
+  Expect(progress.Visibility==Visibility.Visible&&busyMessage!=null,"Visible cache scan progress");
+  Capture("Cache Cleanup Scanning");
+  await WaitTest();
+  await Task.Delay(200);
+  Expect(progress.Value==progress.Maximum&&ChildrenOf(body).OfType<TextBlock>().Any(t=>t.Text=="Scan complete"),"Completed cache scan");
+  Capture("Cache Cleanup Complete");
+  list.Add("PASS · cache scan progress and completion");
  }
  async Task WaitTest(){
   var wait=Stopwatch.StartNew();
