@@ -48,14 +48,18 @@ partial class Toolbox:Window {
   test=args.Length>0&&args[0]=="--self-test";
   if(test)preview=Path.Combine(Folder,"test-results");
   try{
-   if(test)Directory.CreateDirectory(preview);
-   var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};
-   app.Resources=(ResourceDictionary)System.Windows.Markup.XamlReader.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme"));
-   if(!test)return RunWithStartupWindow(app);
+   if(!test)return RunSingleInstance(args);
+   Directory.CreateDirectory(preview);
+   var app=CreateToolboxApplication();
    var shell=new Toolbox();
    app.DispatcherUnhandledException+=(o,e)=>{if(test){Fail(e.Exception);app.Shutdown(1);}else{shell.Error(e.Exception);} e.Handled=true;};
    return app.Run(shell);
   }catch(Exception ex){Fail(ex);return 1;}
+ }
+ static Application CreateToolboxApplication(){
+  var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};
+  app.Resources=(ResourceDictionary)System.Windows.Markup.XamlReader.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme"));
+  return app;
  }
  static void Fail(Exception ex){if(test)File.WriteAllText(Path.Combine(preview,"error.txt"),ex.ToString());else MessageBox.Show(ex.Message,"Insanity Toolbox");}
  string[] themes={"Ultraviolet","Lagoon","Rose","Amber"};
@@ -121,7 +125,7 @@ partial class Toolbox:Window {
 
  double zoom=1;
  DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1.5)};
- Toolbox(){
+ Toolbox(string startPage=null){
   Title="Insanity Toolbox "+Version; Background=B(Base);FontFamily=new FontFamily("Segoe UI");Foreground=B(TextColor);UseLayoutRounding=true;
   Icon=BrandIcon();
   WindowStartupLocation=WindowStartupLocation.CenterScreen; WindowStyle=WindowStyle.None;
@@ -140,7 +144,7 @@ partial class Toolbox:Window {
   };
   Loaded+=async (s,e)=>{
    if(test){await RunTests();return;}
-   timer.Tick+=(o,z)=>Live();timer.Start();Sample();Go(Environment.GetCommandLineArgs().Skip(1).Contains("--tweaks")?"Windows & Gaming":Environment.GetCommandLineArgs().Skip(1).Contains("--network")?"Internet & DNS":Environment.GetCommandLineArgs().Skip(1).Contains("--drivers")?"Drivers":"Dashboard");
+   timer.Tick+=(o,z)=>Live();timer.Start();Sample();Go(startPage??"Dashboard");
    await Task.WhenAll(RefreshPC(),DetectWinGet(),CheckToolboxRelease(false));
   };
   Closing+=(s,e)=>{if(!test&&activeJobs>0&&!Ask("Work is still running. Closing may interrupt downloads or leave an installer running. Close anyway?")){e.Cancel=true;return;}timer.Stop();if(widget!=null)widget.Close();if(tray!=null){tray.Visible=false;tray.Dispose();}lifetime.Cancel();};

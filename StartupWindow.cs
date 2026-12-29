@@ -12,7 +12,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 partial class Toolbox {
- static int RunWithStartupWindow(Application app) {
+ static int RunWithStartupWindow(Application app,Func<string> startingPage) {
   app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
   ProgressBar progress;
   Window startup=CreateStartupWindow(out progress);
@@ -30,7 +30,7 @@ partial class Toolbox {
     progress.Value=100;
     await app.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ContextIdle);
     await Task.Delay(120);
-    var shell=new Toolbox();
+    var shell=new Toolbox(startingPage());
     app.DispatcherUnhandledException+=(o,e)=>{shell.Error(e.Exception);e.Handled=true;};
     app.MainWindow=shell;
     app.ShutdownMode=ShutdownMode.OnMainWindowClose;

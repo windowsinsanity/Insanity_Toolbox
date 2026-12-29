@@ -6,6 +6,8 @@ Insanity Toolbox is a Windows 11 utility for Insanity Pro Superlite. It runs on 
 
 On Windows, run build.ps1 in PowerShell from the repository folder. The default local version is v1.0. To build a different version, pass -Release v1.1. Open the executable in bin and keep its companion files together.
 
+Toolbox runs once per Windows user and session. Opening it again restores the existing window. Shortcuts to a Toolbox page open that page in the running app. The administrator option for machine tweaks restarts Toolbox with approval.
+
 ## Releases
 
 Open **Actions → Build and release Toolbox → Run workflow** on main. The workflow selects the next version from Git tags, builds it, and publishes a ZIP and its SHA-256 file. Select **dry_run** to build without creating a tag or release. Add a changelog in the **release_notes** input, or include a matching file in the release-notes folder. GitHub generates notes if neither is supplied.

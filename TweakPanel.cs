@@ -170,7 +170,7 @@ partial class Toolbox {
   reviewBtn=Btn("Review & apply",ReviewTuning,true);
   var tools=Buttons(reviewBtn,Btn("Presets",Profiles),Btn("Targets",Targets),Btn("Restore",PreviewRestore),Btn("Reset preview",()=>ResetView(true)),
     Btn("Desktop · 22",()=>{if(pendingCount>0&&!Ask("Leave these pending changes and open the original desktop preferences?"))return;body.Children.Clear();body.Margin=M(26,0,23,10);scroll.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;DesktopPreferences();}));
-  if(!admin){var raise=Place(tools,Btn("Admin",ElevateTweaks));raise.ToolTip="Open a separate administrator session for machine settings";raise.Padding=M(11,7,11,7);}
+  if(!admin){var raise=Place(tools,Btn("Admin",ElevateTweaks));raise.ToolTip="Restart Toolbox as administrator for machine settings";raise.Padding=M(11,7,11,7);}
   Place(tuneView,tools,0,1);
   var counts=Place(tuneView,Cols(0,-1,0),0,2);counts.Margin=M(0,4,9,10);
   matches=Place(counts,T("",12,accent,true));summary=Place(counts,T("",12,Muted),1);summary.Margin=M(14);
@@ -182,8 +182,15 @@ partial class Toolbox {
  }
  void ElevateTweaks(){
   if(test)return;
-  if(Ask("Open a separate administrator window? No tweaks will be applied. Use the same Windows account for user preferences. You can save pending choices as a preset before switching.")){
-   Process.Start(new ProcessStartInfo(FileAt("Insanity Toolbox.exe"),"--tweaks"){UseShellExecute=true,Verb="runas",WorkingDirectory=Folder});
+  if(activeJobs>0){Info("Wait for the current task to complete before restarting Toolbox.");return;}
+  if(Ask("Restart Toolbox as administrator?\n\nPending tweak selections will be cleared. You can save them as a preset before restarting.")){
+   try{
+    using(var elevated=Process.Start(new ProcessStartInfo(FileAt("Insanity Toolbox.exe"),"--tweaks --administrator-restart"){UseShellExecute=true,Verb="runas",WorkingDirectory=Folder})){
+     if(elevated!=null)Close();
+    }
+   }catch(System.ComponentModel.Win32Exception e){
+    if(e.NativeErrorCode!=1223)throw;
+   }
   }
  }
 
