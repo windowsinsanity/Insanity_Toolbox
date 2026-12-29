@@ -192,8 +192,7 @@ partial class Toolbox {
   symbol.HorizontalAlignment=HorizontalAlignment.Left;
   Place(card,symbol);
   Place(card,T(current?UpToDateMessage:"Update check unavailable",23,TextColor,true,true)).Margin=M(0,12,0,3);
-  var summary=Place(card,T(current?"No newer Toolbox release was found.":releaseStatus,13,Muted,false,true));
-  summary.Margin=M(0,3,0,0);
+  if(!current) Place(card,T(releaseStatus,13,Muted,false,true)).Margin=M(0,3,0,0);
   var hero=Place(panel,Box(card,PanelBg,16,12));
   hero.Background=Blend(current?"#132B2A":"#2B211B",PanelBg,20);
 
@@ -213,7 +212,7 @@ partial class Toolbox {
   done.MinWidth=92;
   done.IsDefault=true;
   done.Click+=(s,e)=>Window.GetWindow(done).Close();
-  Dialog("Toolbox updates",panel,footer,470,320);
+  Dialog("Toolbox updates",panel,footer,470,current?330:360);
  }
 
  void OpenReleasePage() {
