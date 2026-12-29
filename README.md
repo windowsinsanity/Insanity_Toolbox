@@ -2,6 +2,8 @@
 
 Insanity Toolbox is a Windows 11 utility for Insanity Pro Superlite. It runs on x64 with .NET Framework 4.8.
 
+After reinstalling Windows or starting a new Codex session, see the [project handoff](codex/README.md).
+
 ## Build locally
 
 On Windows, run build.ps1 in PowerShell from the repository folder. The default local version is v1.0. To build a different version, pass -Release v1.1. Open the executable in bin and keep its companion files together.
