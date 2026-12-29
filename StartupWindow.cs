@@ -54,7 +54,7 @@ partial class Toolbox {
    ShowInTaskbar=false,Topmost=true,FontFamily=new FontFamily("Segoe UI"),UseLayoutRounding=true
   };
   var layout=Cols(136,-1);
-  var logoPanel=Place(layout,Box(CreateStartupLogo(window),"#151727",0,0,null));
+  var logoPanel=Place(layout,Box(CreateBlinkingLogo(116),"#151727",0,0,null));
   logoPanel.CornerRadius=new CornerRadius(12,0,0,12);
   logoPanel.BorderBrush=B("#2E2D48");
   logoPanel.BorderThickness=M(0,0,1,0);
@@ -97,16 +97,20 @@ partial class Toolbox {
   return new ControlTemplate(typeof(ProgressBar)){VisualTree=track};
  }
 
- static Image CreateStartupLogo(Window window) {
+ sealed class LogoFrames {
+  public readonly List<BitmapSource> Images=new List<BitmapSource>();
+  public readonly List<double> Delays=new List<double>();
+ }
+ static readonly Lazy<LogoFrames> brandFrames=new Lazy<LogoFrames>(ReadLogoFrames);
+
+ static LogoFrames ReadLogoFrames() {
   const int pixels=232;
-  var artwork=new Image{Width=116,Height=116,HorizontalAlignment=HorizontalAlignment.Center};
-  var frames=new List<BitmapSource>();
-  var delays=new List<TimeSpan>();
+  var frames=new LogoFrames();
   using(var source=typeof(Toolbox).Assembly.GetManifestResourceStream("StartupLogo"))
   using(var gif=System.Drawing.Image.FromStream(source)) {
    var dimension=System.Drawing.Imaging.FrameDimension.Time;
    var timing=Array.IndexOf(gif.PropertyIdList,0x5100)>=0?gif.GetPropertyItem(0x5100).Value:new byte[0];
-   int count=SystemParameters.ClientAreaAnimation?gif.GetFrameCount(dimension):1;
+   int count=gif.GetFrameCount(dimension);
    for(int i=0;i<count;i++) {
     gif.SelectActiveFrame(dimension,i);
     using(var frame=new System.Drawing.Bitmap(pixels,pixels,System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) {
@@ -117,34 +121,48 @@ partial class Toolbox {
      using(var png=new MemoryStream()) {
       frame.Save(png,System.Drawing.Imaging.ImageFormat.Png);
       png.Position=0;
-      frames.Add(BitmapFrame.Create(png,BitmapCreateOptions.None,BitmapCacheOption.OnLoad));
+      var still=BitmapFrame.Create(png,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+      still.Freeze();
+      frames.Images.Add(still);
      }
     }
     int centiseconds=timing.Length>=(i+1)*4?BitConverter.ToInt32(timing,i*4):10;
-    delays.Add(TimeSpan.FromMilliseconds(Math.Max(20,centiseconds*10)));
+    frames.Delays.Add(Math.Max(20,centiseconds*10));
    }
   }
-  artwork.Source=frames[0];
-  if(frames.Count>1) {
+  return frames;
+ }
+
+ static Image CreateBlinkingLogo(double size) {
+  var frames=brandFrames.Value;
+  var artwork=new Image{Width=size,Height=size,HorizontalAlignment=HorizontalAlignment.Center,Source=frames.Images[0]};
+  if(frames.Images.Count>1&&SystemParameters.ClientAreaAnimation) {
    const int blinkInterval=2000;
    int current=0;
    var clock=new Stopwatch();
    var timer=new DispatcherTimer(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(15)};
    timer.Tick+=(s,e)=>{
+    var host=Window.GetWindow(artwork);
+    if(host==null||host.WindowState==WindowState.Minimized) return;
     double elapsed=clock.Elapsed.TotalMilliseconds;
     double offset=elapsed%blinkInterval;
     int next=0;
     if(elapsed>=blinkInterval){
      // Frame zero is the resting pose. Keep the GIF's timing within each blink.
-     for(int i=1;i<frames.Count;i++){
-      if(offset<delays[i].TotalMilliseconds){next=i;break;}
-      offset-=delays[i].TotalMilliseconds;
+     for(int i=1;i<frames.Images.Count;i++){
+      if(offset<frames.Delays[i]){next=i;break;}
+      offset-=frames.Delays[i];
      }
     }
-    if(next!=current){current=next;artwork.Source=frames[current];}
+    if(next!=current){current=next;artwork.Source=frames.Images[current];}
    };
-   window.Loaded+=(s,e)=>{clock.Start();timer.Start();};
-   window.Closed+=(s,e)=>timer.Stop();
+   Action sync=()=>{
+    if(artwork.IsLoaded&&artwork.IsVisible&&!timer.IsEnabled){clock.Restart();current=0;artwork.Source=frames.Images[0];timer.Start();}
+    else if(!artwork.IsVisible)timer.Stop();
+   };
+   artwork.Loaded+=(s,e)=>sync();
+   artwork.IsVisibleChanged+=(s,e)=>sync();
+   artwork.Unloaded+=(s,e)=>timer.Stop();
   }
   return artwork;
  }

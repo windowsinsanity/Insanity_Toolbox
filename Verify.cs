@@ -47,6 +47,7 @@ partial class Toolbox {
     if(name=="Windows & Gaming")VerifyTweaks(list);
    }
    await TestDiagnostics(list);
+   await VerifyDashboardBanner(list);
    Expect(NewReleaseTag("{\"tag_name\":\"v.1.1\",\"draft\":false,\"prerelease\":false}","v1.0")=="v.1.1","New release version");
    Expect(NewReleaseTag("{\"tag_name\":\"v1.0.0\",\"draft\":false,\"prerelease\":false}","v1.0")==null,"Equivalent release version");
    Expect(NewReleaseTag("{\"tag_name\":\"v1.1\",\"draft\":false,\"prerelease\":true}","v1.0")==null,"Skip prereleases");

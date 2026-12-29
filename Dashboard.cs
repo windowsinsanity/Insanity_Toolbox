@@ -118,11 +118,7 @@ partial class Toolbox {
 
  void Dashboard(){
   Intro("Overview","Windows 11  /  Insanity Pro Superlite");
-  var hero=Add(new Grid{Height=107},12);Place(hero,new Waves{A=accent,E=secondary,Mark=Icon});
-  var text=Place(hero,Stack());text.Margin=M(22,0,0,0);text.HorizontalAlignment=HorizontalAlignment.Left;
-  Place(text,T("T H I S   D E V I C E",10.5,"#262458",true));
-  var os=Place(text,T(PC("Windows"),25,"#0E1029",true));os.Margin=M(0,2,0,3);os.MaxWidth=490;os.HorizontalAlignment=HorizontalAlignment.Left;
-  Place(text,T(PC("Version")+"     /     "+Environment.MachineName+"     /     "+TimeZoneInfo.Local.StandardName,12.5,"#191B41"));
+  DashboardBanner();
   var grid=Add(Cols(-1,-1,-1,-1),11);
   var names=new[]{"OS build","Insanity Edition","Architecture","Session"};var data=new[]{PC("Build"),"Superlite",PC("Architecture"),PC("Session")};
   for(int i=0;i<4;i++){var p=Stack();Place(p,T(names[i],12,Muted));Place(p,T(data[i],15,TextColor,true)).Margin=M(0,4);
