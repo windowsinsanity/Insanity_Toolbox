@@ -144,29 +144,41 @@ partial class Toolbox {
  }
  string PrefFile{get{return Path.Combine(Data,"appearance.txt");}}
  void LoadPrefs(){
-  try{string[] parts=File.ReadAllLines(PrefFile);theme=Math.Max(0,Array.IndexOf(themes,parts[0]));zoom=parts[1]=="110"?1.1:parts[1]=="90"?.9:1;if(parts[2]=="Tray")Tray(true);if(parts.Length>=6){mini=parts[3]=="Small";onTop=parts[4]=="Pinned";dim=parts[5]=="Dim";}}catch{}
+  try{
+   string[] parts=File.ReadAllLines(PrefFile);
+   if(parts.Length>0){int savedTheme=Array.IndexOf(themes,parts[0]);if(savedTheme>=0)theme=savedTheme;}
+   if(parts.Length>1){if(parts[1]=="100")zoom=1;else if(parts[1]=="110")zoom=1.1;}
+   if(parts.Length>=6){mini=parts[3]=="Small";onTop=parts[4]=="Pinned";dim=parts[5]=="Dim";}
+  }catch{}
  }
- void StorePrefs(){if(test)return;Directory.CreateDirectory(Data);File.WriteAllLines(PrefFile,new[]{themes[theme],((int)Math.Round(zoom*100)).ToString(),tray==null?"Off":"Tray",mini?"Small":"Full",onTop?"Pinned":"Normal",dim?"Dim":"Opaque"});}
- Forms.NotifyIcon tray;
+ void StorePrefs(){if(test)return;Directory.CreateDirectory(Data);File.WriteAllLines(PrefFile,new[]{themes[theme],((int)Math.Round(zoom*100)).ToString(),"Off",mini?"Small":"Full",onTop?"Pinned":"Normal",dim?"Dim":"Opaque"});}
  void RestoreApp(){Show();if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Activate();}
- void Tray(bool on){
-  if(on&&tray==null){
-   tray=new Forms.NotifyIcon{Icon=new System.Drawing.Icon(FileAt("Insanity Toolbox.ico")),Text="Insanity Toolbox "+Version,Visible=true};
-   var menu=new Forms.ContextMenuStrip();menu.Items.Add("Open toolbox",null,(s,e)=>RestoreApp());menu.Items.Add("Toggle monitor",null,(s,e)=>ToggleWidget());menu.Items.Add("Settings",null,(s,e)=>{RestoreApp();Go("Settings");});menu.Items.Add("Exit",null,(s,e)=>Close());tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>RestoreApp();
-  }else if(!on&&tray!=null){tray.Visible=false;tray.Dispose();tray=null;RestoreApp();}
- }
  void Settings(){
   Intro("Settings","Personalize the toolbox for this Windows account.");
-  Group("Accent theme");var deck=Add(Cols(-1,-1,-1,-1));
-  for(int i=0;i<4;i++){var id=i;var b=Btn(themes[i],()=>{theme=id;UpdateMonitor();Build();Go("Settings");});var p=Stack();var sw=Place(p,Box(null,accents[i],0,4,null));sw.Width=100;sw.Height=7;sw.Background=Blend(accents[i],ends[i]);Place(p,T((theme==i?"✓  ":"")+themes[i],13,TextColor,true)).Margin=M(0,9);b.Content=p;b.Padding=new Thickness(14);b.Margin=M(0,0,8);b.BorderThickness=new Thickness(1);b.BorderBrush=B(theme==id?accent:Line);Place(deck,b,i);}
+  Group("Accent theme");
+  var deck=Add(new System.Windows.Controls.Primitives.UniformGrid{Columns=4});
+  for(int i=0;i<themes.Length;i++){
+   int id=i;
+   var b=Btn(themes[i],()=>{theme=id;StorePrefs();UpdateMonitor();Build();Go("Settings");});
+   var card=Stack();
+   var swatch=Place(card,Box(null,accents[i],0,4,null));
+   swatch.Width=80;swatch.Height=7;swatch.Background=Blend(accents[i],ends[i]);
+   Place(card,T((theme==i?"✓  ":"")+themes[i],13,TextColor,true)).Margin=M(0,9);
+   b.Content=card;b.Padding=M(14);b.Margin=M(0,0,8,8);
+   b.BorderThickness=M(1);b.BorderBrush=B(theme==id?accent:Line);
+   Place(deck,b);
+  }
   Group("Interface size");Bar(new[]{.9,1.0,1.1}.Select(v=>Btn(v.ToString("P0"),()=>{zoom=v;Scale();StorePrefs();Go("Settings");},v==zoom)).ToArray());
   Note("Scaling adapts to the available screen space.");
   Group("Desktop");
   Row("Floating monitor","Live CPU, GPU, RAM, disk and network readings. Close it to stop extra polling.",Btn("Toggle monitor",ToggleWidget),0xE9D9);
   var options=Bar(Btn(mini?"Compact  ✓":"Compact",()=>{mini=!mini;UpdateMonitor();Go(page);},mini),Btn(onTop?"Always on top  ✓":"Always on top",()=>{onTop=!onTop;UpdateMonitor();Go(page);},onTop),Btn(dim?"85% opacity  ✓":"85% opacity",()=>{dim=!dim;UpdateMonitor();Go(page);},dim));
   options.Margin=M(0,0,0,8);
-  Row("Notification area icon","Minimize to the tray while the app is open. This does not add a startup task.",Switch(tray!=null,on=>{Tray(on);StorePrefs();}),0xE74A);
-  Row("Reset appearance","Restore default colors, size and tray preference.",Btn("Reset",()=>{theme=0;zoom=1;Tray(false);mini=false;onTop=true;dim=false;UpdateMonitor();Build();Go("Settings");}),0xE72C);
+  Row("Reset appearance","Restore default colors, size and monitor preferences.",Btn("Reset",()=>{
+   theme=DefaultTheme;zoom=DefaultZoom;mini=false;onTop=true;dim=false;
+   WindowState=WindowState.Normal;ApplyDefaultWindowSize();StorePrefs();
+   UpdateMonitor();Build();Scale();Go("Settings");
+  }),0xE72C);
  }
 
 }

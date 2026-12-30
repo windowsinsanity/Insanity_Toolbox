@@ -47,7 +47,13 @@ jobs:
         shell: pwsh
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: ./build.ps1 -Release $env:RELEASE_TAG
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:RELEASE_NOTES)) {
+            New-Item -ItemType Directory -Path release-notes -Force | Out-Null
+            $env:RELEASE_NOTES | Set-Content -LiteralPath "release-notes/$env:RELEASE_TAG.md" -Encoding utf8
+          }
+          ./build.ps1 -Release $env:RELEASE_TAG
       - name: Package Toolbox
         shell: pwsh
         env:

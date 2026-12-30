@@ -17,27 +17,24 @@ partial class Toolbox {
  };
  bool installingUpdate;
 
- void ShowUpdate() {
-  if(test||availableRelease==null||installingUpdate) return;
+ Window ShowUpdate() {
+  if(availableRelease==null||installingUpdate) return null;
   string tag=availableRelease, notes=availableChangelog, digest=availableDigest;
   long id=availableAssetId;
   var content=Stack();
-  Place(content,T("Insanity Toolbox v."+tag.TrimStart('v','.'),23,TextColor,true));
-  Place(content,T("Installed version "+Version,13,Muted)).Margin=M(0,4,0,17);
-  Place(content,T("What’s new",15,TextColor,true)).Margin=M(0,0,0,8);
-  string changelog=string.IsNullOrWhiteSpace(notes)?"The release has no published changelog.":
-   string.Join("\n",notes.Trim().Split('\n').Select(line=>line.TrimEnd('\r').TrimStart('#').TrimStart()));
-  Place(content,T(Cut(changelog,12000),13,TextColor,false,true));
+  Place(content,UpdateStatusCard("Toolbox "+UpdateVersionLabel(tag)+" is available",false,true));
+  AddChangelog(content,UpdateVersionLabel(tag),notes);
   var progress=Place(content,new ProgressBar{Height=7,Minimum=0,Maximum=1,Foreground=B(secondary),Visibility=Visibility.Collapsed});
   progress.Margin=M(0,15,0,6);
   var detail=Place(content,T(id>0?"The Toolbox will restart after installation.":"A verified update ZIP is unavailable for this release.",12,Muted,false,true));
   detail.Margin=M(0,9,0,0);
   var install=Btn("Install",()=>{},true);
+  install.Tag="UpdateInstall";
   var close=Btn("Close",()=>{});
   install.IsEnabled=id>0;
   close.Click+=(s,e)=>Window.GetWindow(close).Close();
   install.Click+=async(s,e)=>{
-   if(installingUpdate) return;
+   if(test||installingUpdate) return;
    if(activeJobs>0||(page=="Windows & Gaming"&&tweaks!=null&&pendingCount>0)){
     detail.Text="Finish other tasks and apply or clear your pending tweaks first.";
     return;
@@ -96,7 +93,10 @@ partial class Toolbox {
    }
    if(handedOff){window.Close();Close();}
   };
-  Dialog("Toolbox update",content,Buttons(install,close),660,480);
+  var footer=Cols(-1,0,0);
+  Place(footer,close,1).Margin=M(0,0,8,0);
+  Place(footer,install,2).MinWidth=79;
+  return Dialog("Toolbox update",content,footer,400,320);
  }
 
  static async Task DownloadToolboxRelease(long assetId,string destination,IProgress<double> progress,CancellationToken token) {

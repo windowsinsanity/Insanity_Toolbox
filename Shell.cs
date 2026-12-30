@@ -63,9 +63,12 @@ partial class Toolbox:Window {
   return app;
  }
  static void Fail(Exception ex){if(test)File.WriteAllText(Path.Combine(preview,"error.txt"),ex.ToString());else MessageBox.Show(ex.Message,"Insanity Toolbox");}
- string[] themes={"Ultraviolet","Lagoon","Rose","Amber"};
- string[] accents={"#AD92FF","#56DFBD","#F19BD3","#FFBD77"},ends={"#61DBFF","#79CBFF","#BA9BFF","#FF8E94"};
- int theme=0;
+ string[] themes={"Ultraviolet","Lagoon","Rose","Amber","Emerald","Ocean","Crimson","Slate"};
+ string[] accents={"#AD92FF","#56DFBD","#F19BD3","#FFBD77","#76E28C","#7AA7FF","#FF8391","#C2CDDE"},
+  ends={"#61DBFF","#79CBFF","#BA9BFF","#FF8E94","#CBEA74","#6EDCF7","#FFAA70","#8FABC6"};
+ const int DefaultTheme=6;
+ const double DefaultZoom=.9, DefaultWidth=928, DefaultHeight=759;
+ int theme=DefaultTheme;
  string accent{get{return accents[theme];}}string secondary{get{return ends[theme];}}
  static Color C(string c){return (Color)ColorConverter.ConvertFromString(c);}
  static SolidColorBrush B(string c){var b=new SolidColorBrush(C(c));b.Freeze();return b;}
@@ -136,23 +139,22 @@ partial class Toolbox:Window {
  TextBlock Result(string message){var l=T(message,13,"#C9D5EB",false,true);l.FontFamily=new FontFamily("Consolas");Add(Box(l,"#0D111D",14));return l;}
  void ScrollList(StackPanel list,double height){Add(new ScrollViewer{Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Height=height});}
  void Intro(string name,string summary){title.Text=name;subtitle.Text=summary;}
- static string[] pages={"Dashboard","Windows Utilities","Accounts & Updates","Event Logs","Cache Cleanup","Power & Sleep","Compact OS","Internet & DNS","App Library","Package Manager","Downloads","Drivers","Windows & Gaming","Right-click Menu","About This PC","About Toolbox","Settings"};
- static int[] icons={0xE80F,0xE90F,0xE77B,0xE9D9,0xE74D,0xE708,0xE8B7,0xE774,0xE71D,0xE7B8,0xE896,0xE964,0xE7FC,0xE8AB,0xE7F8,0xE946,0xE713};
- static string[] keywords={"overview live hardware","printer spooler hello bluetooth mouse displays wallpaper startup recovery clipboard search index storage restore task manager","user rename local account update policy 2099","warnings errors viewer export","temporary files shader scan size","hibernation fast startup sleep powercfg","compress folder LZX savings","full speed test download speed upload speed ping network latency jitter dns lookup dns response test cloudflare google quad9 adguard adapter dns ipv4 ipv6","Chrome Firefox Opera Brave browser 7-Zip WinRAR archive Visual C++ .NET DirectX Store Xbox Windows Apps","winget installed updates software search","queue transfer download links","driver booster IObit Driver Easy Snappy SDI offline INF devices","tweaks hidden files explorer graphics game mode captures volume mixer taskbar","context menu desktop shortcut","hardware cpu bios graphics report export","version console logs help","theme color tray widget monitor scale"};
+ static string[] pages={"Dashboard","Windows Utilities","Accounts & Updates","Event Logs","Cache Cleanup","Power & Sleep","Compact OS","Internet & DNS","App Library","Downloads","Drivers","Windows & Gaming","Right-click Menu","About This PC","About Toolbox","Settings"};
+ static int[] icons={0xE80F,0xE90F,0xE77B,0xE9D9,0xE74D,0xE708,0xE8B7,0xE774,0xE71D,0xE896,0xE964,0xE7FC,0xE8AB,0xE7F8,0xE946,0xE713};
+ static string[] keywords={"overview live hardware","printer spooler hello bluetooth mouse displays wallpaper startup recovery clipboard search index storage restore task manager","user rename local account update policy 2099","warnings errors viewer export","temporary files shader scan size","hibernation fast startup sleep powercfg","compress folder LZX savings","full speed test download speed upload speed ping network latency jitter dns lookup dns response test cloudflare google quad9 adguard adapter dns ipv4 ipv6","Chrome Firefox Opera Brave browser 7-Zip WinRAR archive Visual C++ .NET DirectX Store Xbox Windows Apps","queue transfer download links","driver booster IObit offline INF devices graphics drivers gpu radeon geforce nvidia quadro iris","tweaks hidden files explorer graphics game mode captures volume mixer taskbar","context menu desktop shortcut","hardware cpu bios graphics report export","version console logs help","theme color widget monitor scale"};
 
- double zoom=1;
+ double zoom=DefaultZoom;
  DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1.5)};
- Toolbox(string startPage=null){
+ Toolbox(string startPage=null,Task<ToolboxRelease> startupReleaseCheck=null){
   Title="Insanity Toolbox "+Version; Background=B(Base);FontFamily=new FontFamily("Segoe UI");Foreground=B(TextColor);UseLayoutRounding=true;
   Icon=BrandIcon();
   WindowStartupLocation=WindowStartupLocation.CenterScreen; WindowStyle=WindowStyle.None;
   System.Windows.Shell.WindowChrome.SetWindowChrome(this,new System.Windows.Shell.WindowChrome{CaptionHeight=0,ResizeBorderThickness=new Thickness(6),GlassFrameThickness=new Thickness(0),CornerRadius=new CornerRadius(9)});
-  var area=SystemParameters.WorkArea;Width=Math.Min(1110,area.Width-16);Height=Math.Min(796,area.Height-14); MinWidth=Math.Min(850,Width);MinHeight=Math.Min(560,Height);
+  var area=SystemParameters.WorkArea;ApplyDefaultWindowSize();MinWidth=Math.Min(850,Width);MinHeight=Math.Min(560,Height);
   MaxHeight=area.Height+12;MaxWidth=area.Width+12;
   if(!test)LoadPrefs();
   if(test){Width=1110;Height=796;MaxHeight=1500;MaxWidth=2000;ShowInTaskbar=false;ShowActivated=false;Left=-5000;Top=-5000;WindowStartupLocation=WindowStartupLocation.Manual;}
   Build();
-  StateChanged+=(s,e)=>{if(WindowState==WindowState.Minimized&&tray!=null)Hide();};
   SizeChanged+=(s,e)=>Scale();
   PreviewKeyDown+=(s,e)=>{
    if(e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control){search.Focus();search.SelectAll();Search();e.Handled=true;}
@@ -162,9 +164,14 @@ partial class Toolbox:Window {
   Loaded+=async (s,e)=>{
    if(test){await RunTests();return;}
    timer.Tick+=(o,z)=>Live();timer.Start();Sample();Go(startPage??"Dashboard");
-   await Task.WhenAll(RefreshPC(),DetectWinGet(),CheckToolboxRelease(false));
+   await Task.WhenAll(RefreshPC(),DetectWinGet(),CheckToolboxRelease(false,startupReleaseCheck));
   };
-  Closing+=(s,e)=>{if(!test&&activeJobs>0&&!Ask("Work is still running. Closing may interrupt downloads or leave an installer running. Close anyway?")){e.Cancel=true;return;}timer.Stop();if(widget!=null)widget.Close();if(tray!=null){tray.Visible=false;tray.Dispose();}lifetime.Cancel();};
+  Closing+=(s,e)=>{if(!test&&activeJobs>0&&!Ask("Work is still running. Closing may interrupt downloads or leave an installer running. Close anyway?")){e.Cancel=true;return;}timer.Stop();if(widget!=null)widget.Close();lifetime.Cancel();};
+ }
+ void ApplyDefaultWindowSize(){
+  var area=SystemParameters.WorkArea;
+  Width=Math.Min(DefaultWidth,area.Width-16);
+  Height=Math.Min(DefaultHeight,area.Height-14);
  }
  void Scale(){if(canvas!=null){double factor=Math.Max(.6,Math.Min(zoom,Math.Min(ActualWidth/890,ActualHeight/590)));canvas.LayoutTransform=new ScaleTransform(factor,factor);}}
  void Build(){
@@ -180,9 +187,9 @@ partial class Toolbox:Window {
   Place(rail,new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},0,1);
   var bottom=Place(rail,Stack(),0,2);bottom.Margin=M(11,4,9,12);
   for(int i=0;i<pages.Length;i++){
-   if(i==1||i==8||i==12)Place(nav,T(i==1?"S Y S T E M":i==8?"S O F T W A R E":"P E R S O N A L",10,"#8791AC",true)).Margin=M(12,13,0,5);
+   if(i==1||i==8||i==11)Place(nav,T(i==1?"S Y S T E M":i==8?"S O F T W A R E":"P E R S O N A L",10,"#8791AC",true)).Margin=M(12,13,0,5);
    string n=pages[i];var link=Btn(n,()=>Go(n));link.HorizontalContentAlignment=HorizontalAlignment.Stretch;link.Padding=M(0);link.Height=33;link.Margin=M(0,0,0,1);
-   Place(i==16?bottom:nav,link);links.Add(n,link);
+   Place(n=="Settings"?bottom:nav,link);links.Add(n,link);
   }
   var session=Place(bottom,Stack(true));session.Margin=M(12,7,0,2);Place(session,T("●",11,Green));Place(session,T(AdministratorAccount?"Administrator":"Standard user",12,Muted)).Margin=M(8);
   layout=Rows(43,78,-1,38);Place(canvas,layout,1);
@@ -220,7 +227,7 @@ partial class Toolbox:Window {
   if(q.Length==0)return null;
   var match=Apps.Select(a=>a.Split('|')).FirstOrDefault(a=>(a[0]+" "+a[1]+" "+a[2]).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0);
   if(match!=null)return match[0];
-  if(StoreItems.Concat(new[]{"Store","Windows Apps","Edge","WebView2","App Installer"}).Any(v=>v.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0))return "Windows Apps";
+  if(new[]{"Microsoft Store","Xbox PC App","Windows Apps"}.Any(v=>v.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0))return "Windows Apps";
   return null;
  }
  string preferenceFilter="";
@@ -228,6 +235,7 @@ partial class Toolbox:Window {
  void Follow(string name){
   string q=search.Text.Trim();
   if(name=="App Library")category=MatchCategory(q)??category;
+  if(name=="Drivers"&&Regex.IsMatch(q,@"graphics|gpu|radeon|geforce|nvidia|quadro|iris",RegexOptions.IgnoreCase))graphicsDriversTab=true;
   if(name=="Internet & DNS")netTab=Regex.IsMatch(q,"adapter|adguard|quad9|google|ipv4|ipv6",RegexOptions.IgnoreCase)?2:Regex.IsMatch(q,"lookup|dns|ping",RegexOptions.IgnoreCase)?1:0;
   if(name=="Windows & Gaming"&&PreferenceMatch(q))preferenceFilter=q;
   Go(name);
@@ -256,7 +264,7 @@ partial class Toolbox:Window {
    switch(name){
     case "Dashboard":Dashboard();break;case "Windows Utilities":Utilities();break;case "Accounts & Updates":Accounts();break;
     case "Event Logs":Events();break;case "Cache Cleanup":Clean();break;case "Power & Sleep":Power();break;case "Compact OS":Compress();break;
-    case "Internet & DNS":Network();break;case "App Library":Library();break;case "Package Manager":Packages();break;
+    case "Internet & DNS":Network();break;case "App Library":Library();break;
     case "Downloads":Downloads();break;case "Drivers":Drivers();break;case "Windows & Gaming":Preferences();break;
     case "Right-click Menu":MenuPage();break;case "About This PC":Details();break;case "About Toolbox":About();break;case "Settings":Settings();break;
    }

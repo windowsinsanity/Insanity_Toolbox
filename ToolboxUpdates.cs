@@ -23,6 +23,10 @@ partial class Toolbox {
  bool checkingRelease;
  const string UpToDateMessage = "Toolbox is up to date.";
  string releaseStatus = "Check GitHub for a newer version.";
+ static string UpdateVersionLabel(string tag){return "v."+tag.TrimStart('v','.');}
+ static string StartupUpdateLabel(ToolboxRelease release){
+  return release==null?"Toolbox is up to date":"Update "+UpdateVersionLabel(release.Tag)+" available";
+ }
 
  static System.Version ParseReleaseVersion(string tag) {
   var match=Regex.Match(tag??"",@"\Av\.?(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?\z",RegexOptions.CultureInvariant);
@@ -145,7 +149,7 @@ partial class Toolbox {
   System.Windows.Automation.AutomationProperties.SetName(updateNotice,label);
  }
 
- async Task CheckToolboxRelease(bool manual) {
+ async Task CheckToolboxRelease(bool manual,Task<ToolboxRelease> startupReleaseCheck=null) {
   if(test) return;
   if(checkingRelease){
    if(!manual) return;
@@ -157,7 +161,7 @@ partial class Toolbox {
   checkingRelease=true;
   if(manual) Status("Checking GitHub for Toolbox updates…");
   try{
-   var release=await FetchReleaseDetails(Version,lifetime.Token);
+   var release=await (startupReleaseCheck??FetchReleaseDetails(Version,lifetime.Token));
    availableRelease=release==null?null:release.Tag;
    availableChangelog=release==null?null:release.Notes;
    availableAssetId=release==null?0:release.AssetId;
@@ -180,27 +184,34 @@ partial class Toolbox {
    else ShowUpdate();
  }
 
- void ShowReleaseStatus() {
+ static void AddChangelog(StackPanel panel,string version,string notes){
+  Place(panel,T(version+" Changelog",15,TextColor,true)).Margin=M(0,12,0,6);
+  string changelog=string.IsNullOrWhiteSpace(notes)?"The release has no published changelog.":
+   string.Join("\n",notes.Trim().Split('\n').Select(line=>line.TrimEnd('\r').TrimStart('#').TrimStart()));
+  Place(panel,T(Cut(changelog,12000),13,Muted,false,true));
+ }
+ static Border UpdateStatusCard(string text,bool current,bool available=false){
+  var row=Cols(36,-1);
+  var icon=Box(IconText(current?0xE73E:available?0xE896:0xE7BA,17,current?Green:available?"#BBADFF":"#F5BA72"),
+   current?"#14312E":available?"#292441":"#322619",0,7,null);
+  icon.Width=28;icon.Height=28;
+  Place(row,icon);
+  var label=Place(row,T(text,16,TextColor,true,true),1);
+  label.VerticalAlignment=VerticalAlignment.Center;
+  var card=Box(row,PanelBg,10,8);
+  card.Background=Blend(current?"#132B2A":available?"#211B38":"#2B211B",PanelBg,20);
+  return card;
+ }
+ Window ShowReleaseStatus() {
   bool current=releaseStatus==UpToDateMessage;
   var panel=Stack();
-  panel.Margin=M(6,1,8,0);
-  string tone=current?Green:"#F5BA72";
-  var card=Stack();
-  var symbol=Box(IconText(current?0xE73E:0xE7BA,23,tone),current?"#14312E":"#322619",0,15,null);
-  symbol.Width=49;
-  symbol.Height=49;
-  symbol.HorizontalAlignment=HorizontalAlignment.Left;
-  Place(card,symbol);
-  Place(card,T(current?UpToDateMessage:"Update check unavailable",23,TextColor,true,true)).Margin=M(0,12,0,3);
-  if(!current) Place(card,T(releaseStatus,13,Muted,false,true)).Margin=M(0,3,0,0);
-  var hero=Place(panel,Box(card,PanelBg,16,12));
-  hero.Background=Blend(current?"#132B2A":"#2B211B",PanelBg,20);
-
-  var installed=Cols(-1,0);
-  Place(installed,T("Installed version",13,Muted));
-  var value=Box(T(Version,12,TextColor,true),"#26293E",7,6,null);
-  Place(installed,value,1);
-  Place(panel,Box(installed,PanelBg,10,9)).Margin=M(0,10,0,0);
+  Place(panel,UpdateStatusCard(current?UpToDateMessage:"Update check unavailable",current));
+  if(current){
+   string notes=null;
+   using(var resource=typeof(Toolbox).Assembly.GetManifestResourceStream("InstalledChangelog"))
+    if(resource!=null)using(var reader=new StreamReader(resource))notes=reader.ReadToEnd();
+   AddChangelog(panel,Version,notes);
+  }else Place(panel,T(releaseStatus,13,Muted,false,true)).Margin=M(0,9,0,0);
 
   var footer=Cols(-1,0,0);
   if(!current){
@@ -212,7 +223,7 @@ partial class Toolbox {
   done.MinWidth=92;
   done.IsDefault=true;
   done.Click+=(s,e)=>Window.GetWindow(done).Close();
-  Dialog("Toolbox updates",panel,footer,470,current?330:360);
+  return Dialog("Toolbox updates",panel,footer,400,current?290:235);
  }
 
  void OpenReleasePage() {

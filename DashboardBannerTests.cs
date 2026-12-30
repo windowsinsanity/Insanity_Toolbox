@@ -30,33 +30,32 @@ partial class Toolbox {
    UpdateLayout();
    var aboutWaves=ChildrenOf(body).OfType<DashboardWaveField>().Single();
    var aboutTint=BitConverter.ToString(BannerPixels(aboutWaves),30*(int)aboutWaves.ActualWidth*4+200,4);
-   Expect(tint==aboutTint&&ChildrenOf(body).OfType<Image>().Any(image=>image.Width==112),"Matching About banner palette and logo");
+   Expect(tint==aboutTint&&ChildrenOf(body).OfType<DashboardLogo>().Any(logo=>logo.Width==112),"Matching About banner palette and logo");
    Capture("About Toolbox "+themes[i]);
   }
   Expect(tints.Count==themes.Length,"Theme-dependent dashboard background");
   if(SystemParameters.ClientAreaAnimation){
    var wave=ChildrenOf(body).OfType<DashboardWaveField>().Single();
-   var logo=ChildrenOf(body).OfType<Image>().Single(image=>image.Width==112);
-   var still=logo.Source;
+   var logo=ChildrenOf(body).OfType<DashboardLogo>().Single();
+   var still=BannerPixels(logo);
    var before=BannerPixels(wave);
    await Task.Delay(750);
    Expect(!before.SequenceEqual(BannerPixels(wave)),"Dashboard waves should move");
-   var timing=Stopwatch.StartNew();
-   while(ReferenceEquals(logo.Source,still)&&timing.Elapsed.TotalSeconds<4) await Task.Delay(25);
-   Expect(!ReferenceEquals(logo.Source,still),"Dashboard logo blink should appear");
-   double first=timing.Elapsed.TotalSeconds;
-   await Task.Delay(100);
-   Capture("Dashboard Blink");
-   while(!ReferenceEquals(logo.Source,still)&&timing.Elapsed.TotalSeconds<first+1) await Task.Delay(25);
-   Expect(ReferenceEquals(logo.Source,still),"Dashboard logo should return to its resting pose");
-   while(ReferenceEquals(logo.Source,still)&&timing.Elapsed.TotalSeconds<first+3) await Task.Delay(25);
-   double interval=timing.Elapsed.TotalSeconds-first;
-   Expect(!ReferenceEquals(logo.Source,still)&&interval>1.65&&interval<2.35,"Dashboard blink interval");
+   Expect(!still.SequenceEqual(BannerPixels(logo)),"Dashboard eyes should move");
+   double gaze,openness;
+   DashboardLogo.EyePose(1,out gaze,out openness);
+   Expect(gaze<0&&openness==1,"Logo looks left");
+   DashboardLogo.EyePose(2.4,out gaze,out openness);
+   Expect(gaze>0&&openness==1,"Logo looks right");
+   DashboardLogo.EyePose(3.2,out gaze,out openness);
+   Expect(openness<.1,"Logo blinks");
+   DashboardLogo.EyePose(5,out gaze,out openness);
+   Expect(gaze<0&&openness==1,"Logo repeats the four-second sequence");
   }
   theme=original;
   Build();
   Go("Dashboard");
-  results.Add("PASS · About and Dashboard share all four themes, with moving waves and blinking logo when system animations are enabled");
+  results.Add("PASS · About and Dashboard share all "+themes.Length+" themes, with moving waves and a repeating left, right and blink logo animation");
  }
 
  static byte[] BannerPixels(FrameworkElement view){

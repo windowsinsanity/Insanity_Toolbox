@@ -32,12 +32,18 @@ partial class Toolbox {
  CancellationTokenSource lifetime=new CancellationTokenSource();
  static string ps{get{return Tool(@"WindowsPowerShell\v1.0\powershell.exe");}}
  static string PSArgs(string script){return "-NoLogo -NoProfile -NonInteractive -Command "+Q(script);}
- static async Task<string> Run(string file,string args,bool elevated=false,int timeout=120,string cwd=null){
+ static async Task<string> ReadProcessOutput(StreamReader reader,Action<string> onLine){
+  var result=new StringBuilder();
+  string line;
+  while((line=await reader.ReadLineAsync())!=null){result.AppendLine(line);onLine(line);}
+  return result.ToString();
+ }
+ static async Task<string> Run(string file,string args,bool elevated=false,int timeout=120,string cwd=null,Action<string> onLine=null){
   if(test&&elevated)throw new InvalidOperationException("Test mode refused elevation.");
   var si=new ProcessStartInfo(file,args){UseShellExecute=elevated,CreateNoWindow=!elevated,WorkingDirectory=cwd??SystemDir,RedirectStandardOutput=!elevated,RedirectStandardError=!elevated};
   if(elevated){si.Verb="runas";si.WindowStyle=ProcessWindowStyle.Hidden;}
   using(var p=Process.Start(si)){
-   var stdout=elevated?Task.FromResult(""):p.StandardOutput.ReadToEndAsync();var stderr=elevated?Task.FromResult(""):p.StandardError.ReadToEndAsync();
+   var stdout=elevated?Task.FromResult(""):onLine==null?p.StandardOutput.ReadToEndAsync():ReadProcessOutput(p.StandardOutput,onLine);var stderr=elevated?Task.FromResult(""):p.StandardError.ReadToEndAsync();
    if(!await Task.Run(()=>p.WaitForExit(timeout*1000))){if(!elevated)try{p.Kill();}catch{}throw new TimeoutException("Timed out waiting for "+Path.GetFileName(file)+". Check the current state before retrying.");}
    string text=((await stdout)+"\n"+(await stderr)).Trim();
    if(file.Equals(Tool("compact.exe"),StringComparison.OrdinalIgnoreCase)&&args.Equals("/CompactOS:query",StringComparison.OrdinalIgnoreCase)&&text.Length>0&&(p.ExitCode==101||p.ExitCode==102))return text;

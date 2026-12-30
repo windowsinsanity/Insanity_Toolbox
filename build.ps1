@@ -10,6 +10,9 @@ $refs=@('System','System.Core','Microsoft.VisualBasic','System.ServiceProcess','
 $extractorHash='FE66E92B57B88A80585D50E194572B33EDDE4A4AF8A0D33E83801F9FA37E8A4E'
 if((Get-FileHash -LiteralPath '7zr.exe' -Algorithm SHA256).Hash -ne $extractorHash){throw 'Bundled extractor checksum mismatch'}
 $stamp=Join-Path ([IO.Path]::GetTempPath()) ('InsanityVersion-'+[Guid]::NewGuid()+'.cs')
+$notes=Join-Path 'release-notes' "v$version.md"
+$notesResource=@()
+if(Test-Path -LiteralPath $notes){$notesResource+=('/resource:'+$notes+',InstalledChangelog')}
 try{
  @"
 using System.Reflection;
@@ -19,6 +22,6 @@ using System.Reflection;
 [assembly: AssemblyInformationalVersion("$version")]
 partial class Toolbox { const string Version="v$version"; }
 "@ | Set-Content -LiteralPath $stamp -Encoding UTF8
- & (Join-Path $fw 'csc.exe') /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ '/out:bin\Insanity Toolbox.exe' '/win32icon:bin\Insanity Toolbox.ico' /resource:Theme.xaml,Theme /resource:7zr.exe,PortableExtractor /resource:Insanity_Logo_Blink.gif,StartupLogo /resource:ApplyUpdate.ps1,ApplyUpdateScript /win32manifest:app.manifest @refs *.cs $stamp
+ & (Join-Path $fw 'csc.exe') /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ '/out:bin\Insanity Toolbox.exe' '/win32icon:bin\Insanity Toolbox.ico' /resource:Theme.xaml,Theme /resource:7zr.exe,PortableExtractor /resource:Insanity_Logo_Blink.gif,StartupLogo /resource:ApplyUpdate.ps1,ApplyUpdateScript /win32manifest:app.manifest @refs @notesResource *.cs $stamp
  if($LASTEXITCODE){throw 'Compile failed'}
 }finally{if(Test-Path -LiteralPath $stamp){Remove-Item -LiteralPath $stamp}}

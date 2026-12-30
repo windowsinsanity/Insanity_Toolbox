@@ -21,11 +21,12 @@ Select Check for updates beside Monitor or open About Toolbox. When an update is
 
 ## Apps and drivers
 
-Use App Library for software selections or Package Manager to search packages and review actions.
+Use Install beside an app in App Library, then follow its progress in Downloads. Windows Apps contains Microsoft Store and Xbox PC App.
 
-- WinGet actions depend on Microsoft App Installer and the installed WinGet version. Publisher links remain available if a WinGet action is unavailable. Paid software requires its own license.
-- Downloads accepts direct HTTPS links, shows transfer progress and saves files to the Insanity Downloads folder in Documents.
-- Drivers lists missing devices. Install on a portable driver-tool row downloads and verifies the package, extracts it and creates a desktop shortcut. The bundled extractor does not require a separate 7-Zip installation.
+- WinGet actions depend on Microsoft App Installer and the installed WinGet version. Paid software requires its own license.
+- Downloads shows queued apps, download progress when available, and installation status.
+- Graphics Drivers shows your graphics hardware and links to official AMD, NVIDIA, and Intel tools.
+- Driver Booster Portable downloads, extracts and creates a desktop shortcut. Its Uninstall button removes the Toolbox-managed copies and shortcuts.
 - To use an offline driver package, choose its extracted INF folder. Review the hardware matches before approving installation with PnPUtil.
 
 ## Windows tools

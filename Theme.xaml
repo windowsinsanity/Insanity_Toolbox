@@ -7,6 +7,9 @@
  <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="False"/></Border>
  <ControlTemplate.Triggers>
  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="#343951"/><Setter Property="Foreground" Value="White"/></Trigger>
+ <MultiTrigger><MultiTrigger.Conditions>
+ <Condition Property="IsMouseOver" Value="True"/><Condition Property="IsEnabled" Value="True"/><Condition Property="Tag" Value="UpdateInstall"/>
+ </MultiTrigger.Conditions><Setter TargetName="bg" Property="Background" Value="#63DF9A"/></MultiTrigger>
  <Trigger Property="IsPressed" Value="True"><Setter TargetName="bg" Property="Opacity" Value=".7"/></Trigger>
  <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bg" Property="Opacity" Value=".45"/></Trigger>
  </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>

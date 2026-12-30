@@ -54,12 +54,44 @@ partial class Toolbox {
    Expect(NewReleaseTag("{\"tag_name\":\"v.1.1\",\"draft\":false,\"prerelease\":false}","v1.0")=="v.1.1","New release version");
    Expect(NewReleaseTag("{\"tag_name\":\"v1.0.0\",\"draft\":false,\"prerelease\":false}","v1.0")==null,"Equivalent release version");
    Expect(NewReleaseTag("{\"tag_name\":\"v1.1\",\"draft\":false,\"prerelease\":true}","v1.0")==null,"Skip prereleases");
+   releaseStatus=UpToDateMessage;
+   CaptureUpdatePreview("Toolbox up to date",ShowReleaseStatus());
+   availableRelease="v1.1";
+   availableChangelog="- Example update from GitHub Releases.\n- The Install button shows when a verified ZIP is available.";
+   availableAssetId=1;
+   CaptureUpdatePreview("Toolbox update available",ShowUpdate());
+   availableRelease=null;availableChangelog=null;availableAssetId=0;
+   ProgressBar splashProgress;
+   TextBlock splashStatus;
+   var splash=CreateStartupWindow(out splashProgress,out splashStatus);
+   ShowStartupUpdateResult(splashStatus,new ToolboxRelease{Tag="v1.1"});
+   Expect(splashStatus.Text=="Update v.1.1 available","Startup release label");
+   splashProgress.Value=75;
+   CaptureUpdatePreview("Startup update available",splash);
    if(Environment.GetCommandLineArgs().Contains("--live-release-check")){
     var remoteRelease=await FetchNewRelease(Version,lifetime.Token);
     list.Add("GitHub release check from "+Version+" -> "+(remoteRelease??"no newer release"));
    }
    await TestPortablePackage();
    list.Add("PASS · portable ZIP extraction / shortcut / zone marking / checksum mismatch / ZIP traversal");
+   var removalPackage=driverPackages.Single();
+   var removalRoot=Path.Combine(preview,"portable-removal-"+Guid.NewGuid().ToString("N"));
+   var removalFolder=Path.Combine(removalRoot,removalPackage.Shortcut+" "+removalPackage.Sha256.Substring(0,12)+" 01234567");
+   var removalLauncher=Path.Combine(removalFolder,removalPackage.Launcher);
+   Directory.CreateDirectory(Path.GetDirectoryName(removalLauncher));
+   File.WriteAllText(removalLauncher,"portable removal test");
+   var readOnlyFile=Path.Combine(Path.GetDirectoryName(removalLauncher),".nofileverify");
+   File.WriteAllText(readOnlyFile,"");
+   File.SetAttributes(readOnlyFile,FileAttributes.ReadOnly|FileAttributes.Hidden|FileAttributes.System);
+   var readOnlyFolder=Directory.CreateDirectory(Path.Combine(removalFolder,"Data","Update","dbxmas.exe"));
+   File.SetAttributes(readOnlyFolder.FullName,readOnlyFolder.Attributes|FileAttributes.ReadOnly|FileAttributes.Hidden|FileAttributes.System);
+   var ownedLink=CreatePortableShortcut(removalRoot,removalLauncher,removalPackage.Shortcut);
+   var otherLink=CreatePortableShortcut(removalRoot,Tool("cmd.exe"),removalPackage.Shortcut);
+   await Task.Run(()=>RemovePortableCopies(removalRoot,removalRoot,removalPackage));
+   Expect(!Directory.Exists(removalFolder)&&!File.Exists(ownedLink)&&File.Exists(otherLink),"Portable removal must preserve unrelated shortcuts");
+   File.Delete(otherLink);
+   Directory.Delete(removalRoot);
+   list.Add("PASS · portable removal scoped to Toolbox-managed paths");
    if(TestingDriverDownload){
     Go("Drivers");
     foreach(var package in driverPackages){
@@ -79,17 +111,38 @@ partial class Toolbox {
     Capture("Driver package installation");
    }
    foreach(var cat in Apps.Select(a=>a.Split('|')[0]).Distinct().Concat(new[]{"Windows Apps"})){
-    category=cat;Go("App Library");Expect(body.Children.Count>4,"Missing apps "+cat);
+    category=cat;Go("App Library");int expected=cat=="Windows Apps"?2:Apps.Count(a=>a.Split('|')[0]==cat);Expect(body.Children.OfType<Border>().Count()==expected,"Missing apps "+cat);
     if(cat=="Windows Apps")Capture("Catalog");
    }
    Expect(Apps.All(a=>ValidId(a.Split('|')[2]))&&!ValidId("x --force"),"ID validator");
+   var removalReported=new TaskCompletionSource<bool>();
+   int removalChecks=0;
+   Func<Task<bool>> checkRemoval=()=>++removalChecks==1?Task.FromResult(true):removalReported.Task;
+   var removal=WaitForRemoval(checkRemoval,CancellationToken.None,TimeSpan.Zero);
+   Expect(!removal.IsCompleted,"Uninstall must wait while the app is still installed");
+   removalReported.SetResult(false);
+   Expect(await removal,"Uninstall verified after the app disappeared");
+   using(var stopped=new CancellationTokenSource()){
+    stopped.Cancel();
+    Expect(!await WaitForRemoval(()=>Task.FromResult(true),stopped.Token,TimeSpan.FromSeconds(1)),"Still installed after stop waiting");
+   }
+   var appJob=new Job{id="Mozilla.Firefox",name="Firefox",op="install",source="winget",phase="Working",transfer="Downloading 65%"};
+   queue.Add(appJob);Go("Downloads");UpdateLayout();
+   Expect(appJob.DownloadBar.IsVisible&&appJob.DownloadBar.Value==65&&!appJob.InstallTrack.IsVisible,"Measured download bar");
+   appJob.transfer="Installing…";UpdateQueue();UpdateLayout();
+   Expect(!appJob.DownloadBar.IsVisible&&appJob.InstallTrack.IsVisible,"Installer activity bar");
+   appJob.phase="Completed";UpdateQueue();
+   Expect(appJob.DownloadBar.IsVisible&&appJob.DownloadBar.Value==100&&!appJob.InstallTrack.IsVisible,"Completed download bar");
+   Expect(appJob.QueueIcon.Text=="\uE73E","Completed queue check mark");
+   Capture("Completed Download");
+   queue.Remove(appJob);Go("Downloads");
    Expect(Prefs().Select(p=>p.key).Distinct().Count()==22,"Preference keys");
    bool invalid=false;try{Domain("-help");}catch{invalid=true;}Expect(invalid,"Domain validation");
    Expect(!ValidDataFolder(Environment.SystemDirectory),"Protected paths");
    var fake=Path.Combine(preview,"fixtures");Directory.CreateDirectory(fake);
    var path=Path.Combine(fake,"example.inf");File.WriteAllText(path,"Test=Install,PCI\\DEMO");Expect(FindInf(fake,new[]{new Device{Name="Demo",Ids=new[]{"PCI\\DEMO"}}}).Length==1,"INF matching");
    Expect(Scan(fake).Count==0,"Recently created files must be skipped");
-   Expect(ValidTarget("Driver-1.2.zip")&&!ValidTarget("../x.exe")&&!ValidTarget("con.exe")&&!ValidTarget("bad.cmd")&&!WebSource(new Uri("http://example.com/download.msi")),"File policy");
+   Expect(!WebSource(new Uri("http://example.com/download.msi")),"File policy");
    string target=Path.Combine(fake,Guid.NewGuid().ToString("N")+".zip");byte[] fixture=Encoding.ASCII.GetBytes("Insanity offline test");
    try{
     using(var data=new MemoryStream(fixture))await SaveTransfer(data,fixture.Length,target,CancellationToken.None,x=>{});
@@ -99,14 +152,19 @@ partial class Toolbox {
     list.Add("PASS · offline transfer integrity / truncated stream / HTTPS and filename checks");
    }finally{if(File.Exists(target))File.Delete(target);}
    Go("Dashboard");search.Text="WinRAR";Expect(firstMatch=="App Library","App lookup");Follow(firstMatch);Expect(category=="Archives","Archive category");
-   search.Text="Snipping Tool";Follow(firstMatch);Expect(category=="Windows Apps","Store category");
+   search.Text="Xbox PC App";Follow(firstMatch);Expect(category=="Windows Apps","Store category");
+   search.Text="Graphics Drivers";Expect(firstMatch=="Drivers","Graphics driver search");Follow(firstMatch);
+   Expect(graphicsDriversTab,"Graphics driver tab");
+   graphicsAdapters=await Task.Run(()=>ReadGraphicsAdapters());
+   Go("Drivers");Capture("Graphics Drivers");
+   graphicsDriversTab=false;
    foreach(string term in new[]{"DNS lookup","Download speed","Full speed test","Adapter DNS"}){
     search.Text=term;Expect(firstMatch=="Internet & DNS","Network search "+term);Follow(firstMatch);
     Expect(netTab==(term=="DNS lookup"?1:term=="Adapter DNS"?2:0),"Network tab "+term);
    }
    search.Text="2099";Expect(firstMatch=="Accounts & Updates","Account lookup");search.Clear();results.Visibility=Visibility.Collapsed;
    search.Text="transparency";Expect(firstMatch=="Windows & Gaming","Preference lookup");Follow(firstMatch);Expect(cards.Children.Count==1&&tweaks[33].rule.Match(filterText),"Filtered preferences");
-   Expect(StoreNames.Length==StoreItems.Length&&Apps.Select(s=>s.Split('|')[2]).Distinct().Count()==22,"App catalog");
+   Expect(pages.Length==icons.Length&&icons.Length==keywords.Length&&driverPackages.Length==1&&Apps.Select(s=>s.Split('|')[2]).Distinct().Count()==24,"App catalog");
    Go("Dashboard");ToggleWidget();for(int i=0;i<20&&countersBusy;i++)await Task.Delay(150);Sample();UpdateMeters();widget.UpdateLayout();
    CaptureView("Monitor",(FrameworkElement)widget.Content);
    mini=true;BuildMonitor();widget.UpdateLayout();Expect(readings[4]==null&&readings[0]!=null,"Compact monitor");
@@ -116,6 +174,14 @@ partial class Toolbox {
    list.Add("PASS · native app / navigation / data / inputs / filters / INF / cache");
    File.WriteAllLines(Path.Combine(preview,"result.txt"),list);Application.Current.Shutdown(0);
   }catch(Exception ex){Fail(ex);Application.Current.Shutdown(1);}
+ }
+ void CaptureUpdatePreview(string name,Window window){
+  var view=(FrameworkElement)window.Content;
+  var size=new Size(window.Width,window.Height);
+  view.Measure(size);
+  view.Arrange(new Rect(size));
+  CaptureView(name,view);
+  window.Close();
  }
 
 }

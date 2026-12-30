@@ -22,7 +22,7 @@ partial class Toolbox {
   public readonly string Title, Url, Sha256, Password, Launcher, Shortcut;
   public string Status="";
   public double Fraction=-1;
-  public Button Install, Cancel;
+  public Button Install, Uninstall, Cancel;
   public TextBlock StatusText;
   public ProgressBar Progress;
   public StackPanel StatusPanel;
@@ -36,17 +36,21 @@ partial class Toolbox {
  readonly DriverPackage[] driverPackages={
   new DriverPackage("IObit Driver Booster Pro (Portable)","https://files.catbox.moe/94nvkw",
    "a19080251743018ea75773ec63118d2c93cbe42ca691244a30042fbf5e998134","DB",
-   @"IObitDriverBooster\DriverBoosterPortable.exe",PortableShortcutName),
-  new DriverPackage("Driver Easy (Portable)","https://files.catbox.moe/1zre1j.mp4",
-   "044d985982c38c8bc94a202884b6bd35c3dd2193af9a33213cc6d7f21a84d35d","de",
-   "DriverEasyPortable.exe","Driver Easy Portable (Insanity)"),
-  new DriverPackage("Snappy Driver Installer (Lite)","https://driveroff.net/drv/SDI_1.25.3.7z",
-   "b54f6ec911c1be6fcf7c7a8a5d2a3a6ac99b6ea23252266de2136a5731d623ff","",
-   "SDI64-drv.exe","Snappy Driver Installer Lite (Insanity)")
+   @"IObitDriverBooster\DriverBoosterPortable.exe",PortableShortcutName)
  };
  static bool TestingDriverDownload {get{return test&&Environment.GetCommandLineArgs().Contains("--driver-download-test");}}
  CancellationTokenSource portableJob;
  DriverPackage activePortablePackage;
+ bool removingPortable;
+
+ static string[] PortableFolders(string root,DriverPackage package){
+  if(!Directory.Exists(root))return new string[0];
+  if(!Plain(root))throw new IOException("The portable apps folder is linked.");
+  string prefix=Regex.Escape(package.Shortcut);
+  if(package.Shortcut==PortableShortcutName)prefix="(?:"+prefix+"|Driver Booster)";
+  var pattern=new Regex("^"+prefix+" "+package.Sha256.Substring(0,12)+@" [0-9a-f]{8}$",RegexOptions.IgnoreCase);
+  return Directory.GetDirectories(root).Where(path=>pattern.IsMatch(Path.GetFileName(path))).ToArray();
+ }
 
  void PortableDriverRow(DriverPackage package) {
   package.InstalledLauncher=null;
@@ -55,16 +59,19 @@ partial class Toolbox {
    Process.Start(new ProcessStartInfo(package.InstalledLauncher){WorkingDirectory=Path.GetDirectoryName(package.InstalledLauncher),UseShellExecute=true});
   },true);
   System.Windows.Automation.AutomationProperties.SetName(package.Install,"Install "+package.Title);
+  package.Uninstall=Btn("Uninstall",()=>UninstallPortable(package));
+  package.Uninstall.Background=B("#A63146");
+  package.Uninstall.Visibility=Visibility.Collapsed;
+  System.Windows.Automation.AutomationProperties.SetName(package.Uninstall,"Uninstall "+package.Title);
   package.Cancel = Btn("Cancel",() => { if(activePortablePackage==package) portableJob.Cancel(); });
   package.IconTile=new ContentControl{Content=IconText(0xE8B7,17,accent),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-  Row(package.Title,"Portable download",Buttons(package.Install,package.Cancel),0xE8B7,package.IconTile);
+  Row(package.Title,"Portable download",Buttons(package.Install,package.Uninstall,package.Cancel),0xE8B7,package.IconTile);
   try {
-   var root=new DirectoryInfo(Path.Combine(test?preview:Data,"Portable Apps"));
-   if(root.Exists){
-    var target=root.EnumerateDirectories(package.Shortcut+" "+package.Sha256.Substring(0,12)+" *")
-     .OrderByDescending(dir=>dir.CreationTimeUtc).Select(dir=>Path.Combine(dir.FullName,package.Launcher)).FirstOrDefault(File.Exists);
-    if(target!=null)ShowPortableIcon(package,target);
-   }
+   var folders=PortableFolders(Path.Combine(test?preview:Data,"Portable Apps"),package);
+   package.Uninstall.Visibility=folders.Length!=0?Visibility.Visible:Visibility.Collapsed;
+   var target=folders.Where(Plain).OrderByDescending(Directory.GetCreationTimeUtc)
+    .Select(dir=>Path.Combine(dir,package.Launcher)).FirstOrDefault(File.Exists);
+   if(target!=null)ShowPortableIcon(package,target);
   }catch(IOException){}catch(UnauthorizedAccessException){}
   package.StatusPanel = Stack();
   package.Progress = Place(package.StatusPanel,new ProgressBar{Height=6,Minimum=0,Maximum=1,Foreground=B(secondary)});
@@ -77,6 +84,7 @@ partial class Toolbox {
  static void ShowPortableIcon(DriverPackage package,string target){
   package.InstalledLauncher=target;
   package.Install.Content="Open";
+  package.Uninstall.Visibility=Visibility.Visible;
   System.Windows.Automation.AutomationProperties.SetName(package.Install,"Open "+package.Title);
   if(package.IconTile==null)return;
   try{
@@ -92,7 +100,8 @@ partial class Toolbox {
   if(page!="Drivers") return;
   foreach(var package in driverPackages.Where(item=>item.Progress!=null)) {
    bool working = activePortablePackage==package;
-   package.Install.IsEnabled = portableJob==null;
+   package.Install.IsEnabled = portableJob==null&&!removingPortable;
+   package.Uninstall.IsEnabled = portableJob==null&&!removingPortable;
    package.Cancel.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
    package.Progress.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
    package.Progress.IsIndeterminate = working && package.Fraction<0;
@@ -102,8 +111,81 @@ partial class Toolbox {
   }
  }
 
+ static void EnsurePortableTree(string folder,bool clearReadOnly=false){
+  if(!Plain(folder))throw new IOException("A portable folder is linked.");
+  foreach(string path in Directory.EnumerateFileSystemEntries(folder)){
+   var attributes=File.GetAttributes(path);
+   if((attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("The portable folder contains a linked file or folder.");
+   if((attributes&FileAttributes.Directory)!=0)EnsurePortableTree(path,clearReadOnly);
+   else if(clearReadOnly&&(attributes&FileAttributes.ReadOnly)!=0)File.SetAttributes(path,attributes&~FileAttributes.ReadOnly);
+  }
+  if(clearReadOnly){
+   var attributes=File.GetAttributes(folder);
+   if((attributes&FileAttributes.ReadOnly)!=0)File.SetAttributes(folder,attributes&~FileAttributes.ReadOnly);
+  }
+ }
+
+ static void RemovePortableCopies(string root,string desktop,DriverPackage package){
+  root=Path.GetFullPath(root);
+  var folders=PortableFolders(root,package);
+  foreach(var folder in folders){
+   if(!string.Equals(Path.GetDirectoryName(Path.GetFullPath(folder)),root,StringComparison.OrdinalIgnoreCase))
+    throw new IOException("The portable folder is outside the Toolbox apps directory.");
+   EnsurePortableTree(folder);
+  }
+  var prefixes=folders.Select(folder=>folder+Path.DirectorySeparatorChar).ToArray();
+  foreach(var process in Process.GetProcesses()){
+   using(process){
+    string executable;
+    try{executable=process.MainModule.FileName;}
+    catch(InvalidOperationException){continue;}
+    catch(System.ComponentModel.Win32Exception){continue;}
+    if(!prefixes.Any(prefix=>executable.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)))continue;
+    try{process.Kill();if(!process.WaitForExit(5000))throw new IOException("The portable process did not exit.");}
+    catch(InvalidOperationException){if(!process.HasExited)throw;}
+   }
+  }
+  var targets=folders.Select(folder=>Path.Combine(folder,package.Launcher)).ToArray();
+  if(Directory.Exists(desktop)){
+   object shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
+   try{
+    foreach(var link in Directory.EnumerateFiles(desktop,package.Shortcut+"*.lnk")){
+     object shortcut=null;
+     try{
+      shortcut=shell.GetType().InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{link});
+      var target=Convert.ToString(shortcut.GetType().InvokeMember("TargetPath",BindingFlags.GetProperty,null,shortcut,null));
+      if(!targets.Contains(target,StringComparer.OrdinalIgnoreCase))continue;
+      File.Delete(link);
+      SHChangeNotify(4,5,link,IntPtr.Zero);
+     }finally{if(shortcut!=null)Marshal.ReleaseComObject(shortcut);}
+    }
+   }finally{Marshal.ReleaseComObject(shell);}
+  }
+  foreach(var folder in folders){EnsurePortableTree(folder,true);Directory.Delete(folder,true);}
+ }
+
+ async void UninstallPortable(DriverPackage package){
+  if(test||removingPortable||portableJob!=null)return;
+  if(!Ask("Uninstall "+package.Title+"?\n\nToolbox will force-close running portable copies and delete their Toolbox folders and desktop shortcuts, including settings stored in those folders."))return;
+  removingPortable=true;activeJobs++;
+  package.Status="Removing portable app…";DrawPortableState();
+  try{
+   var root=Path.Combine(Data,"Portable Apps");
+   var desktop=Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+   await Task.Run(()=>RemovePortableCopies(root,desktop,package));
+   package.Status="Portable app removed.";
+   Log(package.Title+" portable files and shortcuts removed.");
+  }catch(Exception ex){
+   package.Status="Removal incomplete. "+ex.Message;
+   Log(package.Status);
+  }finally{
+   removingPortable=false;activeJobs--;
+   if(page=="Drivers"&&!graphicsDriversTab)Go("Drivers");
+  }
+ }
+
  async void InstallPortable(DriverPackage package) {
-  if((test&&!TestingDriverDownload) || portableJob!=null) return;
+  if((test&&!TestingDriverDownload) || portableJob!=null || removingPortable) return;
   var job = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
   job.CancelAfter(TimeSpan.FromMinutes(15));
   portableJob = job;
