@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
@@ -105,6 +106,10 @@ partial class Toolbox {
   Bar(new[]{"Browsers","Archives","Runtimes","Media","Tools","Gaming","Windows Apps"}.Select(n=>Btn(n,()=>{category=n;Go(page);},category==n)).ToArray());
   if(category=="Windows Apps"){
    Row("Microsoft Store & App Installer",ManagerState,Btn("Repair options",()=>Open("ms-settings:appsfeatures")),0xE71D);
+   Row("Microsoft Store", "Install the Store app on demand from Microsoft.",
+    Btn("Install Microsoft Store",()=>QueuePackages(new[]{"9WZDNCRFJBMP"},"install","msstore","Microsoft Store")),0xE71D);
+   Row("Xbox", "Install the Xbox app on demand. Xbox sign-in or Gaming Services may be required.",
+    Btn("Install Xbox",()=>QueuePackages(new[]{"9MV0B5HZVK9Z"},"install","msstore","Xbox")),0xE7FC);
    Bar(Btn("App Installer ↗",()=>Open("https://learn.microsoft.com/windows/package-manager/winget/#install-winget")),Btn("WebView2 ↗",()=>Open("https://developer.microsoft.com/microsoft-edge/webview2/#download")),Btn("Local package",()=>{var d=new OpenFileDialog{Filter="Windows app packages|*.msix;*.msixbundle;*.appx;*.appxbundle"};if(d.ShowDialog(this)==true&&Ask("Open this package with Windows App Installer?\n"+d.FileName))Open(d.FileName);}));
    var testState=Result("Edge browser   /   "+BrowserRuntime("Edge","msedge.exe")+"\nWebView2       /   "+BrowserRuntime("EdgeWebView","msedgewebview2.exe"));
    var cards=new List<Button>();
@@ -154,13 +159,51 @@ partial class Toolbox {
   if(HasWinget)Bar(new[]{"install","upgrade","download","uninstall"}.Where(action=>action!="download"||canDownload).Select(action=>Btn(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(action),()=>QueuePackages(new[]{query.Text.Trim()},action,source))).ToArray());
   Row("Windows Apps","Browse the Store catalog and check components.",Btn("View catalog",()=>{category="Windows Apps";Go("App Library");}));
  }
- class Job{public string id,op,source,phase="Queued",transfer="";public DateTime started;public string output="";public TextBlock state;public Button cancel;public Uri url;public CancellationTokenSource stop;}
+ class Job{public string id,name,op,source,phase="Queued",transfer="";public DateTime started;public string output="";public TextBlock state;public Button cancel;public Uri url;public CancellationTokenSource stop;public bool acceptStoreAgreements;}
+ static string StoreProgress(string message,string id){
+  var match=Regex.Match(message,@"^Progress Update:\s*Item\s*=\s*"+Regex.Escape(id)+@"\s+Progress Stage\s*=\s*(\w+),\s*Completed\s*=\s*(\d+),\s*Total\s*=\s*(\d+)");
+  if(!match.Success)return null;
+  string stage=match.Groups[1].Value;
+  if(stage=="Installing")return "Working";
+  if(stage!="DownloadingProduct")return null;
+  double done,total;
+  if(!double.TryParse(match.Groups[2].Value,out done)||!double.TryParse(match.Groups[3].Value,out total)||total<=0)return "Downloading…";
+  return "Downloading "+Math.Min(100,Math.Floor(100*done/total)).ToString("0")+"%";
+ }
+ async Task<string> RunStoreInstall(Job job,string args){
+  
+  var install=Run(Winget,args,false,3600);
+  string since=job.started.ToUniversalTime().ToString("o",CultureInfo.InvariantCulture);
+  var query=new EventLogQuery("Microsoft-Windows-Store/Operational",PathType.LogName,
+   "*[System[EventID=2006 and TimeCreated[@SystemTime >= '"+since+"']] and EventData[Data[@Name='Function']='InstallQueue2::NotifyWorkProgress']]"){ReverseDirection=true};
+  while(await Task.WhenAny(install,Task.Delay(1000))!=install){
+   try{
+    var status=await Task.Run(()=>{
+     using(var reader=new EventLogReader(query)){
+      for(int i=0;i<100;i++){using(var record=reader.ReadEvent()){
+       if(record==null)break;
+       var values=record.Properties;
+       if(values.Count==0)continue;
+       var value=StoreProgress(Convert.ToString(values[0].Value),job.id);
+       if(value!=null)return value;
+      }}
+     }
+     return null;
+    });
+    if(status!=null){job.transfer=status;UpdateQueue();}
+   }catch(EventLogException){break;}catch(UnauthorizedAccessException){break;}
+  }
+  return await install;
+ }
  List<Job> queue=new List<Job>();bool processing,paused;TextBlock queueText;ProgressBar progress;string downloadPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Insanity Downloads");
- bool QueuePackages(string[] ids,string op,string source){
+ bool QueuePackages(string[] ids,string op,string source,string storeApp=null){
   if(!HasWinget){Info("Install App Installer or use the publisher links in App Library.");return false;}
   if(ids.Any(id=>!ValidId(id))){Info("Enter an exact package ID in the search field.");return false;}
-  if(!Ask("Confirm "+op+" via "+source+"?\n\n"+string.Join("\n",ids)+(op=="download"?"\n\nSave to "+downloadPath:"")+"\n\nCheck the publisher and package IDs. Installers may ask for administrator approval."))return false;
-  foreach(var id in ids)queue.Add(new Job{id=id,op=op,source=source});Go("Downloads");ProcessJobs();return true;
+  string confirmation=storeApp==null
+   ?"Confirm "+op+" via "+source+"?\n\n"+string.Join("\n",ids)+(op=="download"?"\n\nSave to "+downloadPath:"")+"\n\nCheck the publisher and package IDs. Installers may ask for administrator approval."
+   :"Install "+storeApp+" from Microsoft?\n\nContinuing accepts Microsoft's Store source and package agreements for this install.";
+  if(!Ask(confirmation))return false;
+  foreach(var id in ids)queue.Add(new Job{id=id,name=storeApp,op=op,source=source,acceptStoreAgreements=storeApp!=null});Go("Downloads");ProcessJobs();return true;
  }
  void UpdateQueue(){
   if(page!="Downloads"||queueText==null)return;int finished=queue.Count(j=>j.phase!="Queued"&&j.phase!="Working");progress.Maximum=Math.Max(1,queue.Count);progress.Value=finished;
@@ -181,8 +224,10 @@ partial class Toolbox {
     }else{
     string cmd=j.op+" --id "+Q(j.id)+" --exact --source "+j.source+" --disable-interactivity";
     if(j.op=="download"){Directory.CreateDirectory(downloadPath);cmd+=" --download-directory "+Q(downloadPath);}
-    if(j.op=="install")cmd+=" --interactive --no-upgrade";
-    j.output=await Run(Winget,cmd,false,3600);j.phase="Completed";installed=null;}
+    if(j.op=="install")cmd+=j.acceptStoreAgreements
+     ?" --accept-source-agreements --accept-package-agreements --no-upgrade"
+     :" --interactive --no-upgrade";
+    j.output=j.acceptStoreAgreements?await RunStoreInstall(j,cmd):await Run(Winget,cmd,false,3600);j.phase="Completed";installed=null;}
    }catch(Exception ex){j.phase="Failed";j.output=(j.url==null?ex.Message:ConnectionProblem(ex));j.stop=null;}
    Log(j.op+" "+j.id+"  "+j.phase+"\n"+Cut(j.output,2000));UpdateQueue();Status(j.id+"  ·  "+j.phase);
   }}finally{processing=false;activeJobs--;}
@@ -197,7 +242,7 @@ partial class Toolbox {
    var p=Stack(true);j.state=Place(p,T(j.phase,13,Muted,true));j.state.Margin=M(0,0,10);
    j.cancel=Place(p,Btn("Cancel",()=>{if(j.phase=="Queued"){j.phase="Cancelled";UpdateQueue();}else if(j.stop!=null)j.stop.Cancel();}));
    Place(p,Btn("Details",()=>Info(j.output.Length==0?j.phase:Cut(j.output,1600)))).Margin=M(5);
-   Row(j.id,j.op+"    /    "+j.source,p,0xE896);
+   Row(j.name??j.id,j.op+"    /    "+j.source,p,0xE896);
   }UpdateQueue();Note("Pause takes effect after the current job. You can cancel a direct download or a queued job. WinGet controls its active jobs.");
  }
 

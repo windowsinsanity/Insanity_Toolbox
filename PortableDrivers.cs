@@ -26,6 +26,8 @@ partial class Toolbox {
   public TextBlock StatusText;
   public ProgressBar Progress;
   public StackPanel StatusPanel;
+  public ContentControl IconTile;
+  public string InstalledLauncher;
 
   public DriverPackage(string title,string url,string sha256,string password,string launcher,string shortcut) {
    Title=title;Url=url;Sha256=sha256;Password=password;Launcher=launcher;Shortcut=shortcut;
@@ -47,10 +49,23 @@ partial class Toolbox {
  DriverPackage activePortablePackage;
 
  void PortableDriverRow(DriverPackage package) {
-  package.Install = Btn("Install",() => InstallPortable(package),true);
+  package.InstalledLauncher=null;
+  package.Install = Btn("Install",() => {
+   if(!File.Exists(package.InstalledLauncher)){InstallPortable(package);return;}
+   Process.Start(new ProcessStartInfo(package.InstalledLauncher){WorkingDirectory=Path.GetDirectoryName(package.InstalledLauncher),UseShellExecute=true});
+  },true);
   System.Windows.Automation.AutomationProperties.SetName(package.Install,"Install "+package.Title);
   package.Cancel = Btn("Cancel",() => { if(activePortablePackage==package) portableJob.Cancel(); });
-  Row(package.Title,"Portable download",Buttons(package.Install,package.Cancel),0xE8B7);
+  package.IconTile=new ContentControl{Content=IconText(0xE8B7,17,accent),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+  Row(package.Title,"Portable download",Buttons(package.Install,package.Cancel),0xE8B7,package.IconTile);
+  try {
+   var root=new DirectoryInfo(Path.Combine(test?preview:Data,"Portable Apps"));
+   if(root.Exists){
+    var target=root.EnumerateDirectories(package.Shortcut+" "+package.Sha256.Substring(0,12)+" *")
+     .OrderByDescending(dir=>dir.CreationTimeUtc).Select(dir=>Path.Combine(dir.FullName,package.Launcher)).FirstOrDefault(File.Exists);
+    if(target!=null)ShowPortableIcon(package,target);
+   }
+  }catch(IOException){}catch(UnauthorizedAccessException){}
   package.StatusPanel = Stack();
   package.Progress = Place(package.StatusPanel,new ProgressBar{Height=6,Minimum=0,Maximum=1,Foreground=B(secondary)});
   package.StatusText = Place(package.StatusPanel,T("",12,Muted,false,true));
@@ -59,6 +74,20 @@ partial class Toolbox {
   DrawPortableState();
  }
 
+ static void ShowPortableIcon(DriverPackage package,string target){
+  package.InstalledLauncher=target;
+  package.Install.Content="Open";
+  System.Windows.Automation.AutomationProperties.SetName(package.Install,"Open "+package.Title);
+  if(package.IconTile==null)return;
+  try{
+   using(var icon=System.Drawing.Icon.ExtractAssociatedIcon(target)){
+    if(icon==null)return;
+    var source=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+    source.Freeze();
+    package.IconTile.Content=new Image{Source=source,Width=24,Height=24};
+   }
+  }catch(System.ComponentModel.Win32Exception){}catch(ArgumentException){}catch(IOException){}
+ }
  void DrawPortableState() {
   if(page!="Drivers") return;
   foreach(var package in driverPackages.Where(item=>item.Progress!=null)) {
@@ -109,6 +138,7 @@ partial class Toolbox {
    string target = Path.Combine(folder,app.Item2);
    var shortcut = CreatePortableShortcut(desktop,target,package.Shortcut);
    published = null;
+   ShowPortableIcon(package,target);
    package.Status = "Ready. Open " + Path.GetFileNameWithoutExtension(shortcut) + " from your desktop.";
    Log(package.Title+" extracted to " + folder);
   } catch(Exception ex) {
@@ -300,6 +330,8 @@ partial class Toolbox {
   }
  }
 
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode)]
+ static extern void SHChangeNotify(uint eventId,uint flags,string path,IntPtr unused);
  static string CreatePortableShortcut(string desktop,string target,string shortcutName=PortableShortcutName) {
   string dest = Path.Combine(desktop,shortcutName+".lnk");
   int i=2;
@@ -314,6 +346,7 @@ partial class Toolbox {
     type.InvokeMember(entry.Item1,BindingFlags.SetProperty,null,shortcut,new object[]{entry.Item2});
    type.InvokeMember("Save",BindingFlags.InvokeMethod,null,shortcut,null);
    File.Move(temporary,dest);
+   SHChangeNotify(2,5,dest,IntPtr.Zero);
   } finally {
    if(shortcut!=null) Marshal.ReleaseComObject(shortcut);
    if(shell!=null) Marshal.ReleaseComObject(shell);

@@ -125,8 +125,8 @@ partial class Toolbox:Window {
  void Group(string name){var l=Add(T(name,15,TextColor,true));l.Margin=M(0,7,0,10);}
  void Note(string txt){Add(T(txt,12.5,Muted,false,true));}
  WrapPanel Bar(params UIElement[] items){var w=Add(new WrapPanel(),5);foreach(var it in items){((FrameworkElement)it).Margin=M(0,0,8,6);Place(w,it);}return w;}
- Border Row(string name,string detail,FrameworkElement control=null,int glyph=0xE713){
-  var g=Cols(44,-1,0);var tile=Place(g,Box(IconText(glyph,17,accent),"#21243A",0,9,null));tile.Width=34;tile.Height=34;tile.HorizontalAlignment=HorizontalAlignment.Left;
+ Border Row(string name,string detail,FrameworkElement control=null,int glyph=0xE713,UIElement rowIcon=null){
+  var g=Cols(44,-1,0);var tile=Place(g,Box(rowIcon??IconText(glyph,17,accent),"#21243A",0,9,null));tile.Width=34;tile.Height=34;tile.HorizontalAlignment=HorizontalAlignment.Left;
   var s=Place(g,Stack(),1);s.Margin=M(0,0,14);Place(s,T(name,14,TextColor,true,true));if(detail!="")Place(s,T(detail,12.5,Muted,false,true)).Margin=M(0,3);
   if(control!=null){control.VerticalAlignment=VerticalAlignment.Center;Place(g,control,2);AutomationProperties.SetName(control,name+" "+AutomationProperties.GetName(control));}
   var box=Add(Box(g),8);box.Padding=M(14,12,14,12);return box;
