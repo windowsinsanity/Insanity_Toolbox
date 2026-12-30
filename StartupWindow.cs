@@ -13,7 +13,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 partial class Toolbox {
- static int RunWithStartupWindow(Application app,Func<string> startingPage) {
+ static int RunWithStartupWindow(Application app,Func<string> startingPage,bool firstSignIn) {
   app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
   ProgressBar progress;
   Window startup=CreateStartupWindow(out progress);
@@ -35,6 +35,12 @@ partial class Toolbox {
     app.DispatcherUnhandledException+=(o,e)=>{shell.Error(e.Exception);e.Handled=true;};
     app.MainWindow=shell;
     app.ShutdownMode=ShutdownMode.OnMainWindowClose;
+    if(firstSignIn) shell.ContentRendered+=(renderedWindow,rendered)=>{
+     try {
+      Directory.CreateDirectory(Data);
+      File.WriteAllText(FirstSignInMarker,string.Empty);
+     }catch(IOException ex){Log(ex.Message);}catch(UnauthorizedAccessException ex){Log(ex.Message);}
+    };
     shell.Show();
     startup.Close();
     shell.Activate();

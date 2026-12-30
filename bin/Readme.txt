@@ -1,6 +1,6 @@
 # Insanity Toolbox
 
-Local guide for Windows 11 - Insanity Pro Superlite
+Local guide for Windows 11 - Insanity Pro
 
 ## Getting started
 

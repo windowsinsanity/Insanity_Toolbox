@@ -47,6 +47,7 @@ partial class Toolbox:Window {
  [STAThread] static int Main(string[] args){
   test=args.Length>0&&args[0]=="--self-test";
   if(test)preview=Path.Combine(Folder,"test-results");
+  if(args.Contains("--first-sign-in")&&(!AdministratorAccount||File.Exists(FirstSignInMarker)))return 0;
   try{
    if(!test)return RunSingleInstance(args);
    Directory.CreateDirectory(preview);
@@ -98,6 +99,22 @@ partial class Toolbox:Window {
  StackPanel body,nav;Grid layout,canvas;TextBlock status,title,subtitle;ScrollViewer scroll;TextBox search;Border results;
  string page="Dashboard";int generation;Dictionary<string,Button> links=new Dictionary<string,Button>();
  static bool admin=new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+ enum TokenElevationType { Default = 1, Full, Limited }
+ [DllImport("advapi32.dll", SetLastError = true)]
+ static extern bool GetTokenInformation(IntPtr token, int informationClass, out TokenElevationType elevationType, int size, out int returnedSize);
+ static bool AdministratorAccount {
+  get {
+   if (admin) return true;
+   using (var identity = WindowsIdentity.GetCurrent()) {
+    TokenElevationType elevationType;
+    int returnedSize;
+    const int tokenElevationTypeClass = 18;
+    return GetTokenInformation(identity.Token, tokenElevationTypeClass, out elevationType, sizeof(int), out returnedSize)
+     && elevationType == TokenElevationType.Limited;
+   }
+  }
+ }
+ static string FirstSignInMarker { get { return Path.Combine(Data, "first-sign-in-complete"); } }
  static string Q(string text){return "\""+text+"\"";}
  TItem Add<TItem>(TItem u,double gap=10)where TItem:FrameworkElement{u.Margin=M(0,0,0,gap);return Place(body,u);}
  static Grid Hint(TextBox input,string label){
@@ -167,7 +184,7 @@ partial class Toolbox:Window {
    string n=pages[i];var link=Btn(n,()=>Go(n));link.HorizontalContentAlignment=HorizontalAlignment.Stretch;link.Padding=M(0);link.Height=33;link.Margin=M(0,0,0,1);
    Place(i==16?bottom:nav,link);links.Add(n,link);
   }
-  var session=Place(bottom,Stack(true));session.Margin=M(12,7,0,2);Place(session,T("●",11,Green));Place(session,T(admin?"Administrator":"Standard session",12,Muted)).Margin=M(8);
+  var session=Place(bottom,Stack(true));session.Margin=M(12,7,0,2);Place(session,T("●",11,Green));Place(session,T(AdministratorAccount?"Administrator":"Standard user",12,Muted)).Margin=M(8);
   layout=Rows(43,78,-1,38);Place(canvas,layout,1);
   var top=Place(layout,Cols(-1,0,0,0,0,0,0));top.Background=B(Base);Drag(top);
   updateNotice=Place(top,Btn("Check for updates",async()=>{

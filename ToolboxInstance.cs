@@ -82,7 +82,7 @@ partial class Toolbox {
       }));
      },null,Timeout.Infinite,false);
     }
-    return RunWithStartupWindow(app,()=>InstancePages[pending]);
+    return RunWithStartupWindow(app,()=>InstancePages[pending],args.Contains("--first-sign-in"));
    }finally {
     foreach(var registration in registrations) if(registration!=null) registration.Unregister(null);
     foreach(var signal in signals) if(signal!=null) signal.Dispose();

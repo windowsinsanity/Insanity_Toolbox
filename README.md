@@ -1,6 +1,6 @@
 # Insanity Toolbox
 
-Insanity Toolbox is a Windows 11 utility for Insanity Pro Superlite. It runs on x64 with .NET Framework 4.8.
+Insanity Toolbox is a Windows 11 utility for Insanity Pro. It runs on x64 with .NET Framework 4.8.
 
 After reinstalling Windows or starting a new Codex session, see the [project handoff](codex/README.md).
 

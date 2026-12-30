@@ -54,7 +54,7 @@ partial class Toolbox {
   try{using(var plans=new ManagementObjectSearcher(@"root\cimv2\power","SELECT ElementName FROM Win32_PowerPlan WHERE IsActive=TRUE"))
    using(var rows=plans.Get())dict["Power plan"]=Val(rows.Cast<ManagementObject>().First()["ElementName"]);}catch{dict["Power plan"]="Unavailable";}
   dict["Windows Update"]=UpdateState();dict["Architecture"]=Environment.Is64BitOperatingSystem?"64-bit":"32-bit";
-  dict["Session"]=admin?"Administrator":"Standard user";return dict;
+  dict["Session"]=AdministratorAccount?"Administrator":"Standard user";return dict;
  }
  string PC(string k){return pc.ContainsKey(k)?pc[k]:"Reading…";}
  bool reading;
@@ -102,10 +102,10 @@ partial class Toolbox {
   if(widget!=null){history.Add(Math.Max(cpu,0));if(history.Count>40)history.RemoveAt(0);RenderMonitor();}
  }
  void Dashboard(){
-  Intro("Overview","Windows 11  /  Insanity Pro Superlite");
-  BrandBanner("T H I S   D E V I C E",PC("Windows"),PC("Version")+"     /     "+Environment.MachineName+"     /     "+TimeZoneInfo.Local.StandardName);
+  Intro("Overview","Windows 11  /  Insanity Pro");
+  BrandBanner("T H I S   D E V I C E","Windows 11 Insanity Pro",PC("Version")+"     /     "+Environment.MachineName+"     /     "+TimeZoneInfo.Local.StandardName);
   var grid=Add(Cols(-1,-1,-1,-1),11);
-  var names=new[]{"OS build","Insanity Edition","Architecture","Session"};var data=new[]{PC("Build"),"Superlite",PC("Architecture"),PC("Session")};
+  var names=new[]{"OS build","Windows","Architecture","Account"};var data=new[]{PC("Build"),"Insanity Pro",PC("Architecture"),PC("Session")};
   for(int i=0;i<4;i++){var p=Stack();Place(p,T(names[i],12,Muted));Place(p,T(data[i],15,TextColor,true)).Margin=M(0,4);
     var box=Place(grid,Box(p),i);box.Padding=M(14,10,14,11);box.Margin=M(i==0?0:5,0,i==3?0:5);}
   int missing;
@@ -135,7 +135,7 @@ partial class Toolbox {
  void SaveText(string filename,string content){var dlg=new SaveFileDialog{FileName=filename,Filter="Text document|*.txt"};if(!test&&dlg.ShowDialog(this)==true){File.WriteAllText(dlg.FileName,content,Encoding.UTF8);Status("Report saved");}}
  void About(){
   Intro("About Toolbox","Insanity Toolbox    /    "+Version);
-  BrandBanner("A B O U T   T O O L B O X","Insanity Toolbox "+Version,"Windows 11 - Insanity Pro Superlite");
+  BrandBanner("A B O U T   T O O L B O X","Insanity Toolbox "+Version,"Windows 11 - Insanity Pro");
   Row("About This PC","Hardware, storage, Windows build and exportable report.",Btn("View details",()=>Go("About This PC")),0xE7F8);
   Row("Toolbox updates",releaseStatus,Buttons(Btn("Check for updates",async()=>await CheckToolboxRelease(true)),Btn("GitHub releases",OpenReleasePage)),0xE72C);
   Row("Activity and preferences","View your log, saved settings and preference backups.",Btn("Open folder",()=>{Directory.CreateDirectory(Data);Open(Data);}),0xE8B7);
