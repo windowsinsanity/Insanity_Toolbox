@@ -32,7 +32,7 @@ The sequence is v1.0, then v1.1–v1.5, v2.1–v2.5, v3.0–v3.5, v4.0–v4.5, a
 
 ### Write a changelog
 
-Create a Markdown file named after the release tag, such as release-notes/v1.1.md. Commit it to main before dispatching the release workflow. You can also paste notes into **release_notes** when starting the workflow. That input takes precedence over the file. If neither is provided, GitHub generates notes automatically.
+Create a Markdown file named after the release tag, such as release-notes/v1.1.md. Commit it to main before dispatching the release workflow. You can also paste notes into **release_notes**. That input overrides the file and is written before compilation so the published notes and embedded installed-version changelog agree. If neither is provided, GitHub generates hosted notes and the build has no embedded changelog.
 
 Use short, concrete bullets under headings like these:
 
@@ -47,7 +47,7 @@ Use short, concrete bullets under headings like these:
 
 Omit empty headings. The workflow passes the notes to GitHub, and the Toolbox update dialog shows the published release body. After publishing, verify the release version, changelog, ZIP and SHA-256 file. If you are testing with a temporary version, remember that a normal release is visible to users until it is removed or replaced.
 
-After an authorized temporary release test, remove the temporary release and its tag. Verify that the previous stable release is still marked latest and that its Toolbox no longer shows the test update.
+After the user finishes reviewing an authorized temporary release test, remove its release and tag. Cancel any queued tag-triggered workflow specific to that test. Verify that the previous stable release is latest and the next workflow run selects the expected version.
 
 - For a same-version refresh, keep the published version and tag. Rebuild the same version, verify the ZIP and checksum, and refresh both release assets when the user asks. Record the source commit used for the refreshed ZIP in the release notes.
 - Commit and push requested source changes to main. Verify the remote commit and the current release independently. A push to main does not publish a new version by itself.

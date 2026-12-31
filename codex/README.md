@@ -6,7 +6,7 @@ Give Codex this folder after a Windows reinstall or when starting a new chat abo
 
 Insanity Toolbox is a standalone Windows 11 x64 desktop utility for **Windows 11 - Insanity Pro**. It uses C# and WPF on .NET Framework 4.8. The dashboard reports the running PC. Other pages cover apps, drivers, network diagnostics, cache cleanup, and staged Windows tweaks. About Toolbox contains the local guide and update controls.
 
-The canonical source is the private [windowsinsanity/Insanity_Toolbox repository](https://github.com/windowsinsanity/Insanity_Toolbox). GitHub Actions builds and publishes the Toolbox ZIP. The [release page](https://github.com/windowsinsanity/Insanity_Toolbox/releases) is the source for published downloads. At the time of this handoff, the current release is **v1.0**.
+The canonical source is the private [windowsinsanity/Insanity_Toolbox repository](https://github.com/windowsinsanity/Insanity_Toolbox). GitHub Actions builds and publishes the Toolbox ZIP. The [release page](https://github.com/windowsinsanity/Insanity_Toolbox/releases) is the source for published downloads. The refreshed **v1.0** ZIP and the main PC build were verified against source commit [17d5f38](https://github.com/windowsinsanity/Insanity_Toolbox/commit/17d5f38). The next regular release is **v1.1**.
 
 - [Project map](PROJECT_MAP.md) groups the main source files by feature.
 - [Change history](CHANGE_HISTORY.md) records what was implemented, fixed and tested.
@@ -30,7 +30,7 @@ The canonical source is the private [windowsinsanity/Insanity_Toolbox repository
 The repo holds the Toolbox source, Insanity logo, icon generator, required build assets, user guide, tests, and GitHub release workflow. Those tracked files survive a reinstall once pushed. Published ZIP files are on GitHub Releases.
 
 - The Windows ISO, NTLite working files, VM disks, and old local test folders are separate. Back up any of those you want to keep.
-- Toolbox appearance, presets, logs, and extracted portable apps live under %LOCALAPPDATA%\Insanity Toolbox. Queued downloads normally save to Documents\Insanity Downloads. Shortcuts and downloaded files are local to the machine.
+- Toolbox appearance, presets, logs, and Toolbox-managed portable apps live under %LOCALAPPDATA%\Insanity Toolbox. The Downloads page tracks app installs and uninstalls through WinGet. Shortcuts and extracted apps are local to the machine.
 - Some tweak originals, adapter DNS backups, and the update policy backup are stored in the registry under SOFTWARE\Insanity Toolbox in the relevant Windows user or machine hive. Use the app’s restore controls on the original installation before removing active changes. Avoid importing old registry settings into a clean Windows installation unless you know what they do.
 - Keep credentials, logs, PC reports, user data, downloaded third-party packages, and Windows images out of the repo.
 

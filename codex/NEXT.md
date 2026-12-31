@@ -4,7 +4,7 @@ There are no user-approved feature changes pending in this handoff. The items be
 
 ## When preparing the next release
 
-1. Recheck the latest release and existing tags. From the current v1.0 baseline, the workflow should choose v1.1. Run the workflow with **dry_run** first if the user asks to test publishing.
+1. Recheck the latest release and existing tags. The successful [dry run](https://github.com/windowsinsanity/Insanity_Toolbox/actions/runs/52806138271) selected v1.1 and built its ZIP with publishing skipped. Run another dry run if the workflow or tag list changes.
 2. Write the changelog from the changes that will actually ship. Follow [Build and release](BUILD_AND_RELEASE.md). Avoid advertising proposed work or repeating items users already have in their refreshed v1.0 ZIP.
 3. Test the upgrade in an isolated copy of the current five-file v1.0 package. Verify the notice, changelog, download and checksum, restart into the new version, and preserved local settings. Test rollback before changing the installer itself. Do not publish a test release or change the main release until the user authorizes that step.
 
