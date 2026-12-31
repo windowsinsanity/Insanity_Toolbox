@@ -76,6 +76,27 @@ partial class Toolbox {
   Expect(undoable.All(x=>x.active&&x.restore&&!x.locked),"Original values captured");
   CommitChanges(undoable,read,saved,saver,writer);
   Expect(rows.All(x=>Same(read(x),x.now)&&saved(x)==null),"Exact restoration");
+
+  var resetCases=new Dictionary<int,string[]>{
+   {1,new[]{"10"}},{4,new[]{"2"}},{5,new[]{"Medium"}},{15,new[]{"0"}},
+   {22,new[]{"510"}},{50,new string[2]},{69,new[]{"Keep=1;Test=0;"}},
+   {70,new[]{"~ HIGHDPIAWARE"}},{71,new string[1]},{79,new[]{"3"}},{154,new[]{"delayed-auto"}}
+  };
+  var preconfigured=rows.Where(x=>resetCases.ContainsKey(x.rule.id)).Select(x=>{
+   var current=new Change(x.rule,x.subject){now=x.next};current.Assess();
+   working[current.token]=current.now;return current;
+  }).ToArray();
+  Expect(preconfigured.All(x=>x.active&&x.reset&&!x.locked&&Same(x.goal,resetCases[x.rule.id])),"Preconfigured tweaks can be reset");
+  CommitChanges(preconfigured,read,saved,saver,writer);
+  var undoResets=preconfigured.Select(x=>{
+   var current=new Change(x.rule,x.subject){now=read(x),original=saved(x)};current.Assess();return current;
+  }).ToArray();
+  Expect(undoResets.All(x=>!x.active&&x.restore&&!x.dirty&&!x.locked),"Resets preserve exact original values");
+  CommitChanges(undoResets,read,saved,saver,writer);
+  Expect(preconfigured.All(x=>Same(read(x),x.now)&&saved(x)==null),"Undo resets exactly");
+  var stock=new Change(catalog[2],null){now=new[]{"8"}};stock.Assess();
+  Expect(stock.alreadyDefault&&!stock.active&&stock.locked&&stock.Summary()=="Windows default","Stock GPU value is not an active tweak");
+
   Expect(ParseProfile(ToProfile(rows)).Count==138,"Preset round trip");
   foreach(string val in new[]{"000","invalid","HKCU\\Evil","155","075","156","017","133","001,002"}){
    bool invalid=false;try{ParseProfile(new[]{profileHeader,val});}catch(InvalidDataException){invalid=true;}Expect(invalid,"Rejected preset ID "+val);

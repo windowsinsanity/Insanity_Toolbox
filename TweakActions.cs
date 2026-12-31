@@ -86,14 +86,15 @@ partial class Toolbox {
   string target=r.adapter?nicLabel:r.game?chosenGame:"";
   string detail=x.scope+"\n\nCurrent\n"+x.ValuesText(x.now)+(x.original==null?"":"\n\nSaved original\n"+x.ValuesText(x.original));
   if(!r.check&&x.next!=null)detail+="\n\nRequested when on\n"+x.ValuesText(x.next);
+  if(!r.check&&x.off!=null&&!x.restore)detail+="\n\nReset values without a backup\n"+x.ValuesText(x.off);
   if(r.native)detail=NativeInfo(r.id)+"\n\n"+x.Summary();
   var box=Field(detail,"Current values and scope");box.TextWrapping=TextWrapping.Wrap;box.IsReadOnly=true;box.FontFamily=new FontFamily("Consolas");box.Padding=new Thickness(12);
   Place(inner,box);Place(inner,T(x.Summary()+(target==""?"":"   /   "+target),13,secondary,true,true)).Margin=M(0,12,0,6);
-  string note=r.native?"Use the switch on the card. Each change requires confirmation and is separate from presets and Review & apply.":r.check?"This entry is outside batch changes. Windows tools have their own controls.":x.dirty?"The value differs from the saved change. Review the original before making any further changes.":x.active&&!x.restore?"This setting was already present. Without a saved original Insanity cannot determine a previous value.":r.op=="service"?"Changes service startup only. No process will be stopped.":"Windows or device policy can ignore a preference. A sign-out or restart may be needed.";
+  string note=r.native?"Use the switch on the card. Each change requires confirmation and is separate from presets and Review & apply.":r.check?"This entry is outside batch changes. Windows tools have their own controls.":x.dirty?"The value differs from the saved change. Review the original before making any further changes.":x.alreadyDefault?"The tweak value already matches the Windows 11 Pro reference.":x.reset?"Turning this off stages the reset values shown above and saves the current values for Restore.":r.op=="service"?"Changes service startup only. No process will be stopped.":"Windows or device policy can ignore a preference. A sign-out or restart may be needed.";
   Place(inner,T(note,13,Muted,false,true));
   var opts=new List<Button>();
   Action<string,Action> action=(label,run)=>{var b=Btn(label,()=>{});b.Click+=(s,e)=>{Window.GetWindow(b).Close();try{run();}catch(Exception ex){Error(ex);}};opts.Add(b);};
-  if(!x.locked)action(x.pending?"Unstage":x.active?"Stage restore":"Stage change",()=>Stage(x,x.pending?x.active:!x.active));
+  if(!x.locked)action(x.pending?"Unstage":x.restore?"Stage restore":x.reset?"Stage reset":"Stage change",()=>Stage(x,x.pending?x.active:!x.active));
   if(r.adapter||r.game)action(r.game?"Choose EXE":"Choose adapter",()=>PickTarget(r.game));
   if(x.dirty)action("Forget backup",()=>{if(Ask("Forget only the saved original for "+x.label+"? The current setting stays unchanged. This cannot be undone.")){x.Remember(null);ResetView(false);}});
   switch(r.id){

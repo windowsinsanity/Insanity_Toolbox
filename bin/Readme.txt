@@ -44,6 +44,7 @@ Review each change before applying it. The toolbox includes staged tweaks, indiv
 
 - Find a setting by name or number in Windows & Gaming. Select Details to see where it applies and what value will change.
 - Stage changes, then use Review & apply. The Admin button restarts Toolbox with administrator approval. Some Windows changes take effect after sign-out or restart.
+- Turning off a tweak that was already on stages a reset. Review the Windows 11 Pro reference value or the override being cleared. Toolbox saves the previous value so you can undo the reset. A setting marked Windows default already matches the reference.
 - Use Restore to preview saved originals. Some changes depend on the active power plan, selected adapter or selected game; pick the same target when restoring.
 - About This PC can export a report. Review device details and addresses before sharing it.
 - Open About Toolbox → Activity and preferences to find logs and local settings. Undo active changes before removing backups.

@@ -30,24 +30,42 @@ partial class Toolbox {
 
  const string savedRules=@"SOFTWARE\Insanity Toolbox\Tweak originals";
  static readonly string[] svcNames={"SysMain","DiagTrack","dmwappushservice","WerSvc","MapsBroker"};
+ // Nonempty values from Windows 11 Pro 26300.9457 (SOFTWARE, SYSTEM and Default user).
+ // An omitted registry value is unconfigured in that reference image.
+ static readonly Dictionary<int,string> referenceOffValues=new Dictionary<int,string>{
+  {1,"10"},{2,"20"},{3,"8"},{4,"2"},{5,"Medium"},{6,"Normal"},{7,"2"},
+  {18,"1"},{19,"6"},{20,"10"},{21,"10"},{25,"400"},{30,"5000"},{34,"1"},
+  {41,"1"},{44,"1"},{45,"0"},{47,"1"},{48,"2"},{53,"0"},{54,"10000"},
+  {55,"False"},{60,"0"},{83,"0"},{86,"1"},{87,"31"},{89,"0"},{88,"200000"},
+  {91,"100"},{94,"1"},{102,"1"},{110,"1"},{112,"1"},{113,"1"},{114,"1"},
+  {143,"499"},{144,"500"},{145,"2000"},{146,"2001"},
+  {150,"2"},{151,"2"},{152,"3"},{153,"3"},{154,"delayed-auto"}
+ };
+ const string fullscreenLayer="DISABLEDXMAXIMIZEDWINDOWEDMODE";
+ static readonly Regex fullscreenFlag=new Regex(@"(^|\s)"+fullscreenLayer+@"(?=\s|$)",RegexOptions.IgnoreCase);
+ static readonly Regex swapFlag=new Regex(@"(^|;)\s*SwapEffectUpgradeEnable\s*=[^;]*",RegexOptions.IgnoreCase);
+
  class Change {
-  public NativeState live; public Task<NativeState> reading; public Rule rule;public string path,subject,token,bad;public string[] keys,now,next,original;
-  public bool active,dirty,pending,needsTarget;
+  public NativeState live; public Task<NativeState> reading; public Rule rule;public string path,subject,token,bad;public string[] keys,now,next,off,original;
+  public bool active,dirty,pending,needsTarget,alreadyDefault;
   public bool restore{get{return original!=null;}}
-  public bool locked{get{return needsTarget||bad!=null||rule.check||dirty||active&&!restore;}}
+  public bool locked{get{return needsTarget||bad!=null||rule.check||dirty||alreadyDefault;}}
+  public bool reset{get{return active&&!restore;}}
   public string label{get{return rule.code+"   "+rule.title;}}
   public string scope{get{return (rule.machine?"HKLM":"HKCU")+"\\"+path;}}
   public RegistryKey hive{get{return rule.machine?Registry.LocalMachine:Registry.CurrentUser;}}
-  public string[] goal{get{return restore?original:next;}}
+  public string[] goal{get{return restore?original:active?off:next;}}
+  public string action{get{return restore?"Restore original":reset?"Reset tweak":"Apply tweak";}}
   public string Summary(){
    if(needsTarget)return rule.game?"Choose a game":"Choose an adapter";
    if(rule.native)return live==null?"Checking Windows…":live.Label;
    if(bad!=null)return bad;
    if(rule.check)return "Check only";
    if(dirty)return "Changed outside this toolbox";
-   if(pending)return restore?"Restore pending":"Change pending";
+   if(pending)return restore?"Restore pending":reset?"Reset pending":"Change pending";
    if(restore)return "Saved original";
-   if(active)return "Already set · no backup";
+   if(alreadyDefault)return "Windows default";
+   if(active)return "On · can reset";
    return now.All(x=>x==null)?"Not configured":"Ready";
   }
   public Change(Rule r,string target){
@@ -74,13 +92,11 @@ partial class Toolbox {
      if(!uint.TryParse(value,out bits))throw new InvalidDataException("No core-parking attribute");
      return new[]{(bits&~1u).ToString()};
     case "layer":
-     const string layer="DISABLEDXMAXIMIZEDWINDOWEDMODE";
-     if(Regex.IsMatch(value??"",@"(^|\s)"+layer+@"(\s|$)",RegexOptions.IgnoreCase))return new[]{value};
-     return new[]{(string.IsNullOrWhiteSpace(value)?"~":value.TrimEnd())+" "+layer};
+     if(fullscreenFlag.IsMatch(value??""))return new[]{value};
+     return new[]{(string.IsNullOrWhiteSpace(value)?"~":value.TrimEnd())+" "+fullscreenLayer};
     case "swap":
      const string flag="SwapEffectUpgradeEnable=1";
-     var rx=new Regex(@"(^|;)\s*SwapEffectUpgradeEnable\s*=[^;]*",RegexOptions.IgnoreCase);
-     if(rx.IsMatch(value??""))return new[]{rx.Replace(value,"$1"+flag)};
+     if(swapFlag.IsMatch(value??""))return new[]{swapFlag.Replace(value,"$1"+flag)};
      return new[]{(value??"")+(string.IsNullOrEmpty(value)||value.EndsWith(";")?"":";")+flag+";"};
     case "service":
      if(value=="delayed-auto")return new[]{"4"};
@@ -89,12 +105,35 @@ partial class Toolbox {
     default:return new[]{rule.text?rule.op.Substring(1):uint.Parse(rule.op).ToString()};
    }
   }
+  string[] ResetValue(string[] from){
+   string value=from[0];
+   switch(rule.op){
+    case "prompt":return new[]{(uint.Parse(value)|12u).ToString()};
+    case "unhide":return new[]{(uint.Parse(value)|1u).ToString()};
+    case "layer":
+     string layers=fullscreenFlag.Replace(value??"", "").Trim();
+     return new[]{layers==""||layers=="~"?null:layers};
+    case "swap":
+     string flags=string.Join(";",(value??"").Split(';').Where(part=>!swapFlag.IsMatch(part)));
+     return new[]{string.IsNullOrWhiteSpace(flags.Trim(';'))?null:flags};
+    case "pair":return new string[2];
+    default:
+     string reference;
+     // Explicitly turn Game Mode off. An absent preference can leave it on.
+     if(rule.id==15)return new[]{"0"};
+     referenceOffValues.TryGetValue(rule.id,out reference);
+     return new[]{reference};
+   }
+  }
   public void Assess(){
    if(rule.check)return;
-   next=Goal(now);active=now.SequenceEqual(next);
+   next=Goal(now);off=ResetValue(now);
+   alreadyDefault=original==null&&Same(now,next)&&Same(now,off);
+   active=Same(now,next)&&!alreadyDefault;
    if(original!=null){
     if(original.Length!=keys.Length||original.Any(s=>s!=null&&s.Length>8192))throw new InvalidDataException("Invalid backup");
-    dirty=!now.SequenceEqual(Goal(original));
+    var originalOn=Goal(original);
+    dirty=!Same(now,Same(original,originalOn)?ResetValue(original):originalOn);
    }
   }
   public string[] Values(){
@@ -178,11 +217,12 @@ partial class Toolbox {
    foreach(var item in items){
     current=item;
     if(item.locked||!Same(item.now,readValues(item))||!Same(item.original,readBackup(item)))throw new InvalidOperationException("State changed. Refresh and review again.");
+    applied.Push(item);
     if(!item.restore){
      save(item,item.now);
      if(!Same(item.now,readBackup(item)))throw new IOException("The original could not be verified.");
     }
-    applied.Push(item);write(item,item.goal);
+    write(item,item.goal);
     if(!Same(item.goal,readValues(item)))throw new IOException("Windows did not retain the requested value.");
     if(item.restore){save(item,null);if(readBackup(item)!=null)throw new IOException("Could not clear the backup.");}
    }

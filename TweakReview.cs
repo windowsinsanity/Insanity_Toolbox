@@ -100,10 +100,10 @@ partial class Toolbox {
   var pending=tweaks.Where(x=>x.pending&&!x.locked).ToArray();if(pending.Length==0)return;
   var content=Stack();bool elevated=pending.Any(x=>x.rule.machine)&&!admin;
   int dangerous=pending.Count(x=>!x.restore&&new[]{"Experimental","Data loss","Service","Policy","Advanced"}.Contains(x.rule.risk));
-  Place(content,T("Review the exact changes below. Turning off a saved tweak restores its original value. A restart or sign-out may be required.",13,TextColor,false,true)).Margin=M(0,0,8,10);
+  Place(content,T("Review the exact values below. Reset uses the Windows 11 Pro reference or clears the individual override. Toolbox saves the current values so you can undo a reset. A restart or sign-out may be required.",13,TextColor,false,true)).Margin=M(0,0,8,10);
   if(elevated)Place(content,T("PC-wide entries require an administrator session. Save a preset or remove these entries to continue here.",13,"#FFBE83",true,true)).Margin=M(0,0,8,10);
   foreach(var x in pending){
-   var p=Stack();Place(p,T((x.restore?"Restore   ":"Apply   ")+x.label,14,accent,true,true));
+   var p=Stack();Place(p,T(x.action+"   "+x.label,14,accent,true,true));
    Place(p,T(x.rule.note,13,TextColor,false,true)).Margin=M(0,4,0,8);
    Place(p,T(x.rule.risk+"   /   "+x.scope,12,Muted,false,true));
    Place(p,T(x.Diff(),12.5,secondary,true,true)).Margin=M(0,4);
@@ -118,7 +118,7 @@ partial class Toolbox {
   Place(bottom,Buttons(cancel,ok));Dialog("Review   /   "+pending.Length+" pending",content,bottom,740,590);
   if(!confirmed||test)return;if(elevated){ElevateTweaks();return;}
   if(!Ask("Apply these "+pending.Length+" reviewed changes now? Save open work first. This will not restart your PC."))return;
-  string log=string.Join(", ",pending.Select(x=>(x.restore?"-":"+")+x.rule.code));
+  string log=string.Join(", ",pending.Select(x=>x.action+" "+x.rule.code));
   try{ApplyRules(pending);Log("Tweak changes "+log);}
   finally{modePick=0;ResetView(false);}
   Status("Verified "+pending.Length+" changes. Sign out or restart to refresh Windows.");
