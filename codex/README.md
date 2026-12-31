@@ -6,7 +6,7 @@ Give Codex this folder after a Windows reinstall or when starting a new chat abo
 
 Insanity Toolbox is a standalone Windows 11 x64 desktop utility for **Windows 11 - Insanity Pro**. It uses C# and WPF on .NET Framework 4.8. The dashboard reports the running PC. Other pages cover apps, drivers, network diagnostics, cache cleanup, and staged Windows tweaks. About Toolbox contains the local guide and update controls.
 
-The canonical source is the private [windowsinsanity/Insanity_Toolbox repository](https://github.com/windowsinsanity/Insanity_Toolbox). GitHub Actions builds and publishes the Toolbox ZIP. The [release page](https://github.com/windowsinsanity/Insanity_Toolbox/releases) is the source for published downloads. The refreshed **v1.0** ZIP and the main PC build were verified against source commit [17d5f38](https://github.com/windowsinsanity/Insanity_Toolbox/commit/17d5f38). The next regular release is **v1.1**.
+The canonical source is the private [windowsinsanity/Insanity_Toolbox repository](https://github.com/windowsinsanity/Insanity_Toolbox). GitHub Actions builds and publishes the Toolbox ZIP. The [v1.0 release](https://github.com/windowsinsanity/Insanity_Toolbox/releases/tag/v1.0) includes the refreshed download, SHA-256 file, changelog, and the source commit for that package. The next regular release is **v1.1**.
 
 - [Project map](PROJECT_MAP.md) groups the main source files by feature.
 - [Change history](CHANGE_HISTORY.md) records what was implemented, fixed and tested.

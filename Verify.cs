@@ -142,6 +142,20 @@ partial class Toolbox {
    var fake=Path.Combine(preview,"fixtures");Directory.CreateDirectory(fake);
    var path=Path.Combine(fake,"example.inf");File.WriteAllText(path,"Test=Install,PCI\\DEMO");Expect(FindInf(fake,new[]{new Device{Name="Demo",Ids=new[]{"PCI\\DEMO"}}}).Length==1,"INF matching");
    Expect(Scan(fake).Count==0,"Recently created files must be skipped");
+   var tempFixture=Path.Combine(fake,Guid.NewGuid().ToString("N"));
+   Directory.CreateDirectory(Path.Combine(tempFixture,"NLTmpMnt_wt"));
+   var oldTemp=DateTime.UtcNow.AddDays(-2);
+   foreach(var item in new[]{"eligible.tmp","locked.tmp",@"NLTmpMnt_wt\mount.tmp"}){
+    var candidate=Path.Combine(tempFixture,item);
+    File.WriteAllText(candidate,"cache fixture");
+    File.SetCreationTimeUtc(candidate,oldTemp);
+    File.SetLastWriteTimeUtc(candidate,oldTemp);
+   }
+   File.WriteAllText(Path.Combine(tempFixture,"recent.tmp"),"recent");
+   using(var locked=File.OpenRead(Path.Combine(tempFixture,"locked.tmp"))){
+    Expect(Scan(tempFixture,true).Select(j=>Path.GetFileName(j.path)).SequenceEqual(new[]{"eligible.tmp"}),"Temp scan age, lock and NTLite exclusions");
+    Expect(Scan(tempFixture).Count==0,"Other caches retain seven-day cutoff");
+   }
    Expect(!WebSource(new Uri("http://example.com/download.msi")),"File policy");
    string target=Path.Combine(fake,Guid.NewGuid().ToString("N")+".zip");byte[] fixture=Encoding.ASCII.GetBytes("Insanity offline test");
    try{

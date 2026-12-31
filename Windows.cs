@@ -128,10 +128,10 @@ partial class Toolbox {
  static string ChooseFolder(string prompt){using(var d=new Forms.FolderBrowserDialog{Description=prompt,ShowNewFolderButton=false})return d.ShowDialog()==Forms.DialogResult.OK?d.SelectedPath:null;}
  static bool Reparse(string path){return (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0;}
  static bool Plain(string path){var d=new DirectoryInfo(path);while(d!=null){if(Reparse(d.FullName))return false;d=d.Parent;}return true;}
- static IEnumerable<string> FilesUnder(string root,string pattern,bool fail=false){
+ static IEnumerable<string> FilesUnder(string root,string pattern,bool fail=false,Func<string,bool> skipFolder=null){
   Stack<string> dirs=new Stack<string>();dirs.Push(root);while(dirs.Count>0){string d=dirs.Pop();string[] files;
    try{if(Reparse(d)){if(fail)throw new IOException("The folder contains a linked directory.");continue;}
-    files=Directory.GetFiles(d,pattern);foreach(var child in Directory.GetDirectories(d))dirs.Push(child);
+    files=Directory.GetFiles(d,pattern);foreach(var child in Directory.GetDirectories(d))if(skipFolder==null||!skipFolder(child))dirs.Push(child);
    }catch{if(fail)throw;continue;}
    foreach(string f in files){bool skip=true;try{skip=Reparse(f);}catch{if(fail)throw;}if(!skip)yield return f;else if(fail)throw new IOException("Linked files are unsupported.");}
   }
@@ -164,12 +164,19 @@ partial class Toolbox {
   }return true;
  }
 class Junk{public string path;public long size,tick;}
- class Bucket{public string name,path,desc;public CheckBox toggle;public TextBlock label;public List<Junk> files=new List<Junk>();}
- static List<Junk> Scan(string path){
+ class Bucket{public string name,path,desc;public Button clean;public TextBlock label;public List<Junk> files=new List<Junk>();}
+ static bool CacheFileAvailable(string path){
+  try{using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None))return true;}
+  catch(IOException){return false;}
+  catch(UnauthorizedAccessException){return false;}
+ }
+ static List<Junk> Scan(string path,bool temporary=false){
    var files=new List<Junk>();if(!Directory.Exists(path)||!Plain(path))return files;
-   var limit=DateTime.UtcNow.AddDays(-7);
-   foreach(string f in FilesUnder(path,"*")){
+   var limit=DateTime.UtcNow.AddDays(temporary?-1:-7);
+   Func<string,bool> skipMounts=temporary?(Func<string,bool>)(dir=>Regex.IsMatch(Path.GetFileName(dir),@"^NLTmpMnt(?:_wt)?$",RegexOptions.IgnoreCase)):null;
+   foreach(string f in FilesUnder(path,"*",skipFolder:skipMounts)){
     try{var fi=new FileInfo(f);if(fi.LastWriteTimeUtc>=limit||fi.CreationTimeUtc>=limit||(fi.Attributes&(FileAttributes.System|FileAttributes.ReadOnly|FileAttributes.ReparsePoint))!=0)continue;
+     if(!CacheFileAvailable(f))continue;
      files.Add(new Junk{path=f,size=fi.Length,tick=fi.LastWriteTimeUtc.Ticks});}catch{}
    }return files;
  }
@@ -177,7 +184,7 @@ class Junk{public string path;public long size,tick;}
  void Clean(){
   Intro("Cache Cleanup","Scan older local files and review the results before moving anything.");
   var bins=new[]{
-   new Bucket{name="Temporary files",path=Path.Combine(Local,"Temp"),desc="Per-user temporary files"},
+   new Bucket{name="Temporary files",path=Path.Combine(Local,"Temp"),desc="Eligible files older than 24 hours. Folders stay in place."},
    new Bucket{name="DirectX shader cache",path=Path.Combine(Local,"D3DSCache"),desc="Games may rebuild their shaders"},
    new Bucket{name="NVIDIA shader cache",path=Path.Combine(Local,@"NVIDIA\DXCache"),desc="DirectX graphics cache"},
    new Bucket{name="AMD shader cache",path=Path.Combine(Local,@"AMD\DxCache"),desc="DirectX graphics cache"},
@@ -188,7 +195,7 @@ class Junk{public string path;public long size,tick;}
   scanIcon.Margin=M(0,0,12,0);
   var caption=Place(summary,Stack(),1);
   var scanTitle=Place(caption,T("Cache scan",16,TextColor,true));
-  var totals=Place(caption,T("Scan files that are older than 7 days and unchanged for 7 days.",12.5,Muted,false,true));
+  var totals=Place(caption,T("Scans Temp files older than 24 hours and other cache files older than 7 days.",12.5,Muted,false,true));
   totals.Margin=M(0,3,0,0);
   var count=Place(summary,T("",12,accent,true),2);
   count.Margin=M(8,0,0,0);
@@ -199,58 +206,73 @@ class Junk{public string path;public long size,tick;}
   meter.Margin=M(0,12,0,0);
   System.Windows.Automation.AutomationProperties.SetName(meter,"Cache scan progress");
   Add(Box(scanPanel),12);
-  Action sum=()=>{var chosen=bins.Where(b=>b.toggle.IsChecked==true).SelectMany(b=>b.files);totals.Text=Bytes(bins.Sum(b=>b.files.Sum(f=>f.size)))+" found      /      "+chosen.Count()+" selected      /      "+Bytes(chosen.Sum(f=>f.size));};
+  Action sum=()=>totals.Text=Bytes(bins.Sum(b=>b.files.Sum(f=>f.size)))+" found      /      "+bins.Sum(b=>b.files.Count)+" eligible files";
   foreach(var b in bins){
-    var controls=Stack(true);b.label=Place(controls,T("—",12,Muted));b.label.Margin=M(0,0,15);b.toggle=Place(controls,Switch(false,on=>sum()));b.toggle.IsEnabled=false;
-    Row(b.name,b.desc,b.toggle.Parent as FrameworkElement,0xE74D).ToolTip=b.path;
+    var controls=Stack(true);
+    b.label=Place(controls,T("—",12,Muted));b.label.Margin=M(0,0,15);
+    b.clean=Place(controls,Btn("Clean",()=>RecycleCache(b),true));b.clean.IsEnabled=false;
+    System.Windows.Automation.AutomationProperties.SetName(b.clean,"Clean "+b.name);
+    Row(b.name,b.desc,controls,0xE74D).ToolTip=b.path;
   }
   Button scan=null;
-  bool scanning=false;
   scan=Btn("Scan sizes",()=>Work("Scanning local caches…",async()=>{
-    scanning=true;
     scan.IsEnabled=false;
-    meter.BeginAnimation(ProgressBar.ValueProperty,null);
     meter.Value=0;
     meter.Visibility=Visibility.Visible;
+    meter.IsIndeterminate=SystemParameters.ClientAreaAnimation;
     scanTitle.Text="Scanning local caches";
     scanTitle.Foreground=B(TextColor);
     var started=Stopwatch.StartNew();
-    foreach(var b in bins){b.toggle.IsEnabled=false;b.toggle.IsChecked=false;b.label.Text="—";}
+    foreach(var b in bins){b.clean.IsEnabled=false;b.files.Clear();b.label.Text="—";}
     try{
      for(int i=0;i<bins.Length;i++){
       var b=bins[i];
       count.Text=i+" / "+bins.Length+" checked";
       totals.Text="Checking "+b.name.ToLowerInvariant()+"…";
       b.label.Text="Scanning…";
-      b.files=await Task.Run(()=>Scan(b.path));
+      bool temporary=i==0;
+      b.files=await Task.Run(()=>Scan(b.path,temporary));
       b.label.Text=Bytes(b.files.Sum(f=>f.size));
-      meter.BeginAnimation(ProgressBar.ValueProperty,new System.Windows.Media.Animation.DoubleAnimation(i+1,TimeSpan.FromMilliseconds(170)));
+      meter.Value=i+1;
      }
-     int remaining=680-(int)started.ElapsedMilliseconds;
+     int remaining=1250-(int)started.ElapsedMilliseconds;
      if(remaining>0)await Task.Delay(remaining);
      count.Text=bins.Length+" / "+bins.Length+" checked";
      scanTitle.Text="Scan complete";
      scanTitle.Foreground=B(Green);
-     foreach(var b in bins)b.toggle.IsEnabled=b.files.Count>0;
+     foreach(var b in bins)b.clean.IsEnabled=b.files.Count>0;
      sum();
     }catch{
      scanTitle.Text="Scan interrupted";
-     totals.Text="Run the scan again before selecting files.";
+     totals.Text="Run the scan again before cleaning.";
      throw;
-    }finally{scanning=false;scan.IsEnabled=true;}
+    }finally{meter.IsIndeterminate=false;scan.IsEnabled=true;}
   }),true,0xE721);
-  Func<List<Junk>> selected=()=>bins.Where(b=>b.toggle.IsChecked==true&&b.toggle.IsEnabled).SelectMany(b=>b.files).ToList();
-  Bar(scan,Btn("Select caches",()=>{if(scanning)return;foreach(var b in bins)b.toggle.IsChecked=b.toggle.IsEnabled&&b!=bins.Last();sum();}),Btn("Preview files",()=>{var items=selected();if(items.Count==0){Status("Scan and choose a category first.");return;}Inspect("Selected files",items.Select(f=>Bytes(f.size)+"     "+f.path));}),
-  Btn("Recycle selected",()=>{
-    var todo=selected();if(todo.Count==0){Status("No files selected.");return;}
-    if(!Ask("Send "+todo.Count+" files ("+Bytes(todo.Sum(f=>f.size))+") to the Recycle Bin?\n\n"+string.Join("\n",bins.Where(b=>b.toggle.IsChecked==true).Select(b=>b.path))+"\n\nWindows may ask for additional confirmation. Cancel if permanent deletion is offered."))return;
-    Work("Recycling selected files…",async()=>{int moved=0;try{foreach(var f in todo){var fi=new FileInfo(f.path);
-     if(!fi.Exists||fi.Length!=f.size||fi.LastWriteTimeUtc.Ticks!=f.tick||!Plain(fi.DirectoryName)||Reparse(f.path))continue;
-     Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(f.path,Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin,Microsoft.VisualBasic.FileIO.UICancelOption.ThrowException);
-     moved++;if(moved%8==0)await Task.Delay(5);}}finally{if(page=="Cache Cleanup")Go(page);Status("Recycled "+moved+" of "+todo.Count+" selected files.");}});
+  Bar(scan,Btn("Preview files",()=>{
+   if(busyMessage!=null)return;
+   var items=bins.Where(b=>b.clean.IsEnabled).SelectMany(b=>b.files).ToArray();
+   if(items.Length==0){Status("Scan for eligible files first.");return;}
+   Inspect("Eligible files",items.Select(f=>Bytes(f.size)+"     "+f.path));
   }));
-  Note("No automatic cleanup. Skips linked paths and recently changed files. Space is reclaimed when you empty the Recycle Bin.");
+  Note("Clean sends eligible files to the Recycle Bin. Files in use, recent files, protected or linked files, and NTLite mount folders are skipped.");
   Link("Windows Disk Cleanup","Review other categories using Windows.",Tool("cleanmgr.exe"),0xEDA2);
+ }
+ void RecycleCache(Bucket bucket){
+    if(busyMessage!=null||bucket.files.Count==0)return;
+    var todo=bucket.files;
+    if(!Ask("Clean "+bucket.name.ToLowerInvariant()+"?\n\nSend "+todo.Count+" files ("+Bytes(todo.Sum(f=>f.size))+") to the Recycle Bin.\n\n"+bucket.path+"\n\nCancel if Windows offers permanent deletion."))return;
+    Work("Recycling selected files…",async()=>{int moved=0,checkedFiles=0;try{
+     foreach(var f in todo){
+      if(++checkedFiles%8==0)await Task.Delay(5);
+      try{
+       var fi=new FileInfo(f.path);
+       if(!fi.Exists||fi.Length!=f.size||fi.LastWriteTimeUtc.Ticks!=f.tick||!Plain(fi.DirectoryName)||Reparse(f.path)||!CacheFileAvailable(f.path))continue;
+       Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(f.path,Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin,Microsoft.VisualBasic.FileIO.UICancelOption.ThrowException);
+       moved++;
+      }catch(IOException ex){Log("Cache file skipped: "+ex.Message);}
+       catch(UnauthorizedAccessException ex){Log("Cache file skipped: "+ex.Message);}
+     }
+    }finally{if(page=="Cache Cleanup")Go(page);Status("Recycled "+moved+" of "+todo.Count+" selected files.");}});
  }
  void Inspect(string name,IEnumerable<string> text){
   var win=new Window{Owner=this,Title=name,Width=Math.Min(Width-30,820),Height=Math.Min(Height-40,540),WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=B(Base)};

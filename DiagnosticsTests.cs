@@ -46,10 +46,11 @@ partial class Toolbox {
   TestButton("Scan sizes");
   var progress=ChildrenOf(body).OfType<ProgressBar>().Single();
   Expect(progress.Visibility==Visibility.Visible&&busyMessage!=null,"Visible cache scan progress");
+  Expect(progress.IsIndeterminate==SystemParameters.ClientAreaAnimation,"Cache scan sweep follows Windows animation settings");
   Capture("Cache Cleanup Scanning");
   await WaitTest();
   await Task.Delay(200);
-  Expect(progress.Value==progress.Maximum&&ChildrenOf(body).OfType<TextBlock>().Any(t=>t.Text=="Scan complete"),"Completed cache scan");
+  Expect(!progress.IsIndeterminate&&progress.Value==progress.Maximum&&ChildrenOf(body).OfType<TextBlock>().Any(t=>t.Text=="Scan complete"),"Completed cache scan");
   Capture("Cache Cleanup Complete");
   list.Add("PASS · cache scan progress and completion");
  }

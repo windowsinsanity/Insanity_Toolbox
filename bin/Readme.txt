@@ -34,7 +34,8 @@ Use Install beside an app in App Library, then follow its progress in Downloads.
 - Internet & DNS measures download, upload, HTTPS latency and jitter. DNS lookup shows resolved addresses on request and can compare response times from public resolvers.
 - Adapter DNS lets you choose IPv4, IPv6 or both. Toolbox saves the previous configuration when applying a change. Use Restore previous DNS for the same adapter and address family.
 - Accounts & Updates can rename a local account without renaming its profile folder. The optional update policy can be undone with Restore policy. A managed policy can take precedence.
-- Cache Cleanup shows scan progress. Select categories and preview files before recycling. Event Logs displays recent warnings and errors. Power & Sleep shows available modes, and Compact OS reports Windows compression or manages an approved data folder.
+- Cache Cleanup scans Temp files older than 24 hours and other cache files older than seven days. It skips files in use, linked paths, and NTLite mount folders. Use Preview files to inspect the results, then choose Clean on the category you want to recycle.
+- Event Logs displays recent warnings and errors. Power & Sleep shows available modes, and Compact OS reports Windows compression or manages an approved data folder.
 - Right-click Menu adds an optional desktop submenu. Remove it before moving or deleting the Toolbox folder.
 
 ## Tweaks and recovery
